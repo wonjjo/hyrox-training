@@ -82,6 +82,19 @@
   .modal h3.dsh:first-of-type { border-top: 0; padding-top: 0; margin-top: 10px; }
   .modal h3.dsh span { font-weight: 500; font-size: 13px; color: var(--text-secondary); margin-left: 6px; }
   .trstats { display: flex; gap: 28px; flex-wrap: wrap; margin: 4px 0 10px; } .trbig { font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .ra-need { color: #f2b33d; font-weight: 700; font-size: 15px; }
+  .ra-prog { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+  .ra-prog div { background: var(--surface-2); border-radius: 10px; padding: 8px 10px 10px; display: grid; gap: 2px; }
+  .ra-prog span { font-size: 14px; font-weight: 700; } .ra-prog b { font-size: 13px; color: var(--text-secondary); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .ra-prog i { height: 5px; border-radius: 3px; background: var(--surface-3); overflow: hidden; margin-top: 4px; } .ra-prog u { display: block; height: 100%; }
+  @media (max-width: 700px) { .ra-prog { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .ra-who { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 14px; } .ra-who .rdchip { flex: none; }
+  .ra { display: grid; gap: 6px; } .ra-row { display: grid; grid-template-columns: 210px minmax(0, 1fr) 44px; align-items: center; gap: 12px; min-height: 34px; }
+  .ra-row.few .ra-lab { color: var(--text-secondary); } .ra-lab { font-size: 16px; } .ra-n { text-align: right; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+  .ra-bar { position: relative; height: 26px; } .ra-bar b { position: absolute; top: 3px; height: 20px; border-radius: 4px; } .ra-zero { position: absolute; left: 50%; top: -4px; bottom: -4px; border-left: 1px solid #75736c; }
+  .ra-val { position: absolute; top: 2px; font-weight: 800; font-variant-numeric: tabular-nums; } .ra-few { position: absolute; left: 50%; top: 3px; margin-left: 10px; color: var(--text-secondary); font-size: 14px; }
+  .ra-axis .ra-bar span { position: absolute; top: 2px; font-size: 13px; color: var(--text-secondary); white-space: nowrap; }
+  @media (max-width: 700px) { .ra-row { grid-template-columns: 120px minmax(0, 1fr) 32px; gap: 8px; } .ra-lab { font-size: 14px; } }
   .rdhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
   .rdhead h2 { margin: 0; }
   .seg { display: inline-flex; background: var(--surface-2); border-radius: 10px; padding: 3px; }
@@ -2932,7 +2945,57 @@ function recStations(G) {
   return `<section class="card"><h2>Station records</h2><p class="hint">All finished events. Splits include transition. The top three fastest splits for each block type.</p>
     <div class="tablewrap"><table><thead><tr><th>Block</th><th class="num">Done</th><th class="num">Avg</th><th class="num">Median</th><th class="num">🥇 Fastest</th><th class="num">🥈 2nd</th><th class="num">🥉 3rd</th></tr></thead><tbody>${rows}</tbody></table></div></section>
     <section class="card"><h2>Athletes × stations</h2><p class="hint">Each athlete's average split × number of blocks. The fastest average for each block type is highlighted.</p>
-    <div class="tablewrap"><table><thead><tr><th>Athlete</th>${BLOCKS.map(b => `<th class="num">${b.abbr}</th>`).join('')}</tr></thead><tbody>${matrix}</tbody></table></div></section>`;
+    <div class="tablewrap"><table><thead><tr><th>Athlete</th>${BLOCKS.map(b => `<th class="num">${b.abbr}</th>`).join('')}</tr></thead><tbody>${matrix}</tbody></table></div></section>
+    ${recCat === 'blind' ? runsAfterCard(G) : ''}`;
+}
+
+/** Shuffle only (each card is timed on its own and the order is random): how much each block slows the run that follows it.
+ *  Each run is compared with the same athlete's runs in the same event and the same third of it (so fatigue over the event and
+ *  fast vs slow athletes cancel out); the ratios are pooled per preceding block, and the median is shown as a %. */
+const RA_MIN = 5, RA_READY = 3; // examples a block needs; blocks that must have them before the chart shows (otherwise: progress placeholder)
+let raWho = '';
+function runsAfterData(G) {
+  const out = []; // { k: athlete key, prev: block key, ratio }
+  G.fin.forEach(a => {
+    const team = a.D.end - a.D.start; if (!team) return;
+    for (let m = 0; m < a.D.N; m++) {
+      const mine = a.E.filter(r => r.m === m).sort((x, y) => x.t - y.t), k = nameKey(a.D.names[m]);
+      const third = r => Math.min(2, Math.floor(3 * (r.t - a.D.start) / team));
+      const runs = mine.filter(r => r.b === 'run'), med = l => { const v = l.map(r => r.split).sort((x, y) => x - y); return v.length ? (v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2) : null; };
+      const evMed = med(runs); if (!evMed) continue;
+      mine.forEach((r, i) => {
+        if (r.b !== 'run' || i === 0) return;
+        const same = runs.filter(x => x !== r && third(x) === third(r)), base = same.length >= 2 ? med(same) : evMed;
+        out.push({ k, name: a.D.names[m], prev: mine[i - 1].b, ratio: r.split / base });
+      });
+    }
+  });
+  return out;
+}
+function runsAfterCard(G) {
+  const all = runsAfterData(G);
+  const pooled = BLOCKS.map(b => ({ b, n: all.filter(x => x.prev === b.key).length })), ready = pooled.filter(x => x.n >= RA_MIN).length;
+  if (ready < RA_READY) return `<section class="card" id="runsAfter"><div class="rdhead"><h2>Runs after each station</h2><span class="ra-need">Needs more data · ${ready} of ${RA_READY} blocks ready</span></div>
+    <p class="hint">How much each block slows the run that follows it, compared with the same athlete's other runs in the same part of the same event. It shows once ${RA_READY} blocks each have ${RA_MIN} runs straight after them, across all finished Shuffle events (${all.length} run${all.length === 1 ? '' : 's'} so far). A 4-athlete 2x Shuffle adds up to 16.</p>
+    <div class="ra-prog">${pooled.map(x => `<div><span>${BLOCK_SHORT[x.b.key]}</span><b>${Math.min(x.n, RA_MIN)}/${RA_MIN}</b><i><u style="width:${Math.min(1, x.n / RA_MIN) * 100}%;background:${BLOCK_COLORS[x.b.key]}"></u></i></div>`).join('')}</div></section>`;
+  const people = [...new Map(all.map(x => [x.k, x.name])).entries()].map(([k, name]) => ({ k, name, n: all.filter(x => x.k === k).length })).sort((x, y) => y.n - x.n);
+  if (raWho && !people.some(p => p.k === raWho)) raWho = '';
+  const use = raWho ? all.filter(x => x.k === raWho) : all;
+  const med = v => { v = v.slice().sort((x, y) => x - y); return v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2; };
+  const rows = BLOCKS.map(b => { const l = use.filter(x => x.prev === b.key).map(x => x.ratio); return { b, n: l.length, eff: l.length ? med(l) - 1 : null }; })
+    .sort((x, y) => (y.n >= RA_MIN) - (x.n >= RA_MIN) || (y.eff ?? -9) - (x.eff ?? -9));
+  const span = Math.max(0.1, ...rows.filter(r => r.n >= RA_MIN).map(r => Math.abs(r.eff)));
+  const lim = Math.ceil(span * 20) / 20; // axis to the next 5%
+  const bar = r => {
+    if (r.n < RA_MIN) return `<div class="ra-bar"><span class="ra-few">needs ${RA_MIN}</span></div>`;
+    const w = Math.abs(r.eff) / lim * 50, left = r.eff >= 0 ? 50 : 50 - w;
+    return `<div class="ra-bar"><i class="ra-zero"></i><b style="left:${left}%;width:${w}%;background:${BLOCK_COLORS[r.b.key]}"></b><span class="ra-val" style="${r.eff >= 0 ? `left:calc(${50 + w}% + 8px)` : `right:calc(${50 + w}% + 8px)`}">${r.eff >= 0 ? '+' : '−'}${Math.abs(Math.round(r.eff * 100))}%</span></div>`;
+  };
+  return `<section class="card" id="runsAfter"><h2>Runs after each station</h2>
+    <p class="hint">How much slower (or faster) a run is straight after each block, compared with the same athlete's other runs in the same part of the same event. Shuffle cards are timed one by one in a random order, so this is a fair comparison. Read it as a ranking more than exact costs: "their usual run" includes runs after hard stations too, so the bars understate the real effect. Splits include the transition. A block needs ${RA_MIN} or more examples to show.</p>
+    <div class="ra-who">${[{ k: '', name: 'Everyone', n: all.length }, ...people].map(p => `<button class="rdchip${raWho === p.k ? '' : ' off'}" data-act="raWho" data-k="${esc(p.k)}"><span>${esc(p.name)}</span><b>${p.n} runs</b></button>`).join('')}</div>
+    <div class="ra">${rows.map(r => `<div class="ra-row${r.n < RA_MIN ? ' few' : ''}"><span class="ra-lab">after <b>${r.b.name}</b></span>${bar(r)}<span class="ra-n">${r.n}</span></div>`).join('')}
+      <div class="ra-row ra-axis"><span></span><div class="ra-bar"><span style="left:0">−${Math.round(lim * 100)}% faster</span><span style="left:50%;transform:translateX(-50%)">their usual run</span><span style="right:0">slower +${Math.round(lim * 100)}%</span></div><span class="ra-n">runs</span></div></div></section>`;
 }
 
 function recTrends(G) {
@@ -4275,6 +4338,7 @@ $app.addEventListener('click', e => {
     case 'menu': openMenu(); break;
     case 'csv': downloadCSV(); break;
     case 'upSettings': dsSettings(); break;
+    case 'raWho': raWho = b.dataset.k; render(); break;
     case 'delRec': { const D = allEvents().find(d => d.id === reportId); if (D) upDeleteDialog(D, `${D.bd ? 'Hyrox Shuffle' : 'Hyrox Scramble'} · ${evDate(D)} · ${evTime(D)} · ${evSetup(D)}`, () => { view = 'records'; render(); window.scrollTo(0, 0); }); break; }
     case 'records': if (b.dataset.cat) { recCat = b.dataset.cat; recTab = 'events'; tRecTab = 'workouts'; tRecFilter = 'all'; } view = 'records'; render(); window.scrollTo(0, 0); break;
     case 'backRecords': view = 'records'; render(); window.scrollTo(0, 0); break;
