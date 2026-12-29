@@ -81,6 +81,14 @@
   .modal h3.dsh { margin: 18px 0 8px; font-size: 17px; padding-top: 14px; border-top: 1px solid var(--surface-3); }
   .modal h3.dsh:first-of-type { border-top: 0; padding-top: 0; margin-top: 10px; }
   .modal h3.dsh span { font-weight: 500; font-size: 13px; color: var(--text-secondary); margin-left: 6px; }
+  .pj-top { display: flex; gap: 28px; flex-wrap: wrap; margin: 6px 0 12px; } .pj-top .v { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; } .pj-top .v.sm { font-size: 20px; line-height: 1.5; } .pj-top .k { color: var(--text-secondary); font-size: 14px; }
+  .pj-strip { display: flex; gap: 2px; height: 30px; border-radius: 8px; overflow: hidden; margin: 4px 0 14px; }
+  .pj-strip span { background: var(--c); color: #191919; font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center; overflow: hidden; white-space: nowrap; min-width: 0; }
+  .pj-strip span.pj-dash { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 55%, #000) 0 6px, color-mix(in srgb, var(--c) 35%, #000) 6px 12px); color: #f5f3ee; }
+  .pj-src { display: inline-block; font-size: 13px; font-weight: 700; padding: 3px 9px; border-radius: 999px; white-space: nowrap; } .pj-src.today { background: var(--surface-3); color: var(--text-primary); }
+  .pj-src.own { border: 1.5px dashed #d97757; color: #f0a688; } .pj-src.typ { border: 1.5px dashed #75736c; color: #a6a39a; }
+  tr.pj-run td { color: var(--text-secondary); } tr.pj-run td b { color: var(--text-primary); font-weight: 600; } tr.pj-est td b { font-style: italic; }
+  @media (max-width: 700px) { .pj-strip { height: 18px; } .pj-strip span { font-size: 0; } .pj-top { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 18px; } .pj-top .v { font-size: 26px; } .pj-top .v.sm { font-size: 17px; } }
   .trstats { display: flex; gap: 28px; flex-wrap: wrap; margin: 4px 0 10px; } .trbig { font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; }
   .ra-need { color: #f2b33d; font-weight: 700; font-size: 15px; }
   .ra-prog { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
@@ -3780,20 +3788,44 @@ function tResultPage(W, btns, list) {
       ${tile('Projected full Hyrox <span class="proj" style="position:static">Est.</span>', proj ? fmt(proj.total) : '–', proj ? srcText : 'needs at least one run')}
     </div>
     ${W.stop ? `<section class="card stopnote"><h2>${W.stop.ext ? 'Extended' : W.stop.open ? 'Open ended' : 'Stopped early'}</h2><p class="hint">${W.stop.open ? 'Set up open ended and finished from the athlete menu' : `Planned: <b>${esc(W.stop.planned || '')}</b>${W.stop.ext ? ', extended during the workout (open ended from then on)' : ''}`}. Recorded as the workout actually completed: <b>${tPlanLabel(p)} · ${tPlanText(p)}</b>${M.partial ? `, plus a partial <b>${M.partial.b === 'run' ? 'Run' : BLOCK[M.partial.b].name}</b> (${fmt(M.partial.split)}). The total includes the partial block, so this result isn't ranked with other ${tPlanLabel(p)} workouts; its completed segments still count for station and run stats` : `, ended at the last completed segment, so it's compared with other ${tPlanLabel(p)} workouts`}.</p></section>` : ''}
-    ${proj ? `<section class="card"><h2>Projected full Hyrox, from parts</h2>
-      <p class="hint">Today's run pace over 8 km and today's stations scaled to full volume. Stations not done today come from ${W.team ? "the team's" : esc(W.name) + "'s"} own average in ${W.team ? 'Doubles' : 'Sim'} records (dashed orange), or a typical time when there's no history yet (dashed gray).</p>
-      <div class="tparts">${proj.parts.map(x => x.src === 'today' ? `<span style="background:${BLOCK_COLORS[x.b]};color:#191919">${x.label || BLOCK_SHORT[x.b]} ${x.b === 'run' ? '= ' : ''}${fmt(x.ms)}</span>`
-        : `<span class="${x.src === 'avg' ? 'own' : 'typ'}">${BLOCK_SHORT[x.b]} ${fmt(x.ms)} ${x.src === 'avg' ? `your avg ×${x.n}` : 'typical'}</span>`).join('')}</div>
-      <details class="defs"><summary>How this is calculated</summary><ul>
-        <li><b>Hyrox volume</b> = ½ × (km run ÷ 8) + ½ × (station % ÷ 8). This workout: ${fmtNum((p.runs * p.dist) / 1000, 1)} km and ${tPlanStations(p).reduce((s, k) => s + p.st[k] * tCnt(p, k), 0)}% of stations, so ${fmtNum(M.vol)}.</li>
-        <li><b>At today's rate</b> = total time ÷ volume. It's a quick, linear figure.</li>
-        <li><b>Projected full Hyrox</b> adds up the parts above. Your averages come from your other finished Sim workouts, scaled to full volume. Both figures assume no fatigue over a full Hyrox, so they're optimistic for short workouts, and short runs (such as 500 m) flatter your per-km pace.</li>
-        <li><b>vs your best</b> compares each segment with your best per full volume for that station in earlier Sim workouts (runs: pace per km at the same run distance). <b>PB</b> means faster than all of them by at least a second.</li></ul></details></section>` : ''}
     ${S.length ? `<section class="card"><h2>Segments</h2><p class="hint">In the order they were done. Each split runs from the previous tap (or Start), so it includes the transition.${pbs ? ` <b>${pbs} PB${pbs === 1 ? '' : 's'}</b> in this workout.` : ''}</p>
       <div class="tstrip">${S.map(r => `<span style="background:${BLOCK_COLORS[r.b]};flex:${r.split}" title="${r.b === 'run' ? 'Run ' + r.k : BLOCK[r.b].name} ${fmt(r.split)}">${r.b === 'run' ? 'R' + r.k : BLOCK_SHORT[r.b]} ${fmt(r.split)}</span>`).join('')}${M.partial ? `<span class="part" style="--c:${BLOCK_COLORS[M.partial.b]};flex:${M.partial.split}" title="partial ${fmt(M.partial.split)}">${BLOCK_SHORT[M.partial.b]} partial ${fmt(M.partial.split)}</span>` : ''}</div>
       <div class="tablewrap" style="margin-top:12px"><table><thead><tr><th class="num">#</th><th>Segment</th><th class="num">Volume</th><th class="num">Split</th><th class="num">Per full volume</th><th class="num">vs your best</th><th class="num">Clock</th></tr></thead><tbody>${segRows}</tbody></table></div></section>` : ''}
     ${tRunsCard(W, M, list)}
+    ${proj ? tProjCard(W, M, p, proj, best) : ''}
   </div>`;
+}
+
+/** Projected full Hyrox, from parts: the race built from this workout, as a split sheet in race order (Run 1, SkiErg, Run 2 …) with where
+ *  each part came from (today / your average / typical), the projected split, vs your best and the race clock. */
+function tProjCard(W, M, p, proj, best) {
+  const runPart = proj.parts[0], P = Object.fromEntries(proj.parts.slice(1).map(x => [x.b, x]));
+  const rows = []; let clock = 0;
+  T_STATIONS.forEach((k, i) => {
+    const rp = runPart.runs[i]; clock += rp; rows.push({ b: 'run', name: `Run ${i + 1}`, amt: '1 km', src: 'today', ms: rp, best: best.run1000, clock });
+    const x = P[k]; clock += x.ms; rows.push({ b: k, name: BLOCK[k].name, amt: k === 'wall' ? `${T_FULL[k]} reps` : `${T_FULL[k]} m`, src: x.src, n: x.n, ms: x.ms, best: best[k], clock });
+  });
+  const runT = runPart.ms, stT = proj.total - runT;
+  const from = r => r.src === 'today' ? '<span class="pj-src today">Today</span>' : r.src === 'avg' ? `<span class="pj-src own">Your avg <span class="sub2">×${r.n}</span></span>` : '<span class="pj-src typ">Typical</span>';
+  const vb = r => r.best == null ? '<span class="sub2">first</span>' : Math.abs(r.ms - r.best) < 1000 ? '<span class="sub2">= best</span>' : r.ms < r.best ? `<span class="pb">−${fmt(r.best - r.ms)}</span>` : `<span class="sub2">+${fmt(r.ms - r.best)}</span>`;
+  const tr = rows.map((r, i) => `<tr class="${r.b === 'run' ? 'pj-run' : ''}${r.src !== 'today' ? ' pj-est' : ''}"><td class="num">${i + 1}</td><td><span class="who"><i style="background:${BLOCK_COLORS[r.b]}"></i>${r.name}</span> <span class="sub2">${r.amt}</span></td><td>${from(r)}</td><td class="num"><b>${fmt(r.ms)}</b></td><td class="num">${vb(r)}</td><td class="num">${fmt(r.clock)}</td></tr>`).join('');
+  const strip = rows.map(r => `<span class="${r.src === 'today' ? '' : 'pj-dash'}" style="--c:${BLOCK_COLORS[r.b]};flex:${r.ms}" title="${r.name} ${fmt(r.ms)}${r.src === 'today' ? '' : r.src === 'avg' ? ' (your avg)' : ' (typical)'}">${r.b === 'run' ? 'R' + r.name.slice(4) : BLOCK[r.b].abbr}</span>`).join('');
+  const who = W.team ? "the team's" : 'your';
+  const runsTxt = runPart.fade ? `runs from today's fresh pace (${fmt(runPart.runs[0])} /km), slowing ${fmtNum(runPart.perRun * 100, 1)}% a run as today (Run 8 ${fmt(runPart.runs[7])})` : `every run at today's pace (${fmt(runPart.runs[0])} /km)`;
+  return `<section class="card"><h2>Projected full Hyrox, from parts</h2>
+    <p class="hint">A full race built from this workout: ${runsTxt}, today's stations scaled to full volume, and the stations not done today from ${who} own ${W.team ? 'Doubles' : 'Sim'} average (or a typical time when there's no history). Splits include the transition, like the segments above.</p>
+    <div class="pj-top"><div><div class="k">Projected finish</div><div class="v">${fmt(proj.total)}</div></div>
+      <div><div class="k">Running</div><div class="v">${fmt(runT)}</div><div class="k">${Math.round(runT / proj.total * 100)}% of the race</div></div>
+      <div><div class="k">Stations</div><div class="v">${fmt(stT)}</div><div class="k">${Math.round(stT / proj.total * 100)}% of the race</div></div>
+      <div><div class="k">Built from</div><div class="v sm">${[proj.today ? `${proj.today} today` : '', proj.avg ? `${proj.avg} your avg` : '', proj.typical ? `${proj.typical} typical` : ''].filter(Boolean).join(' · ')}</div><div class="k">stations; runs from today</div></div></div>
+    <div class="pj-strip">${strip}</div>
+    <div class="tablewrap"><table><thead><tr><th class="num">#</th><th>Segment</th><th>From</th><th class="num">Projected split</th><th class="num">vs your best</th><th class="num">Race clock</th></tr></thead><tbody>${tr}
+      <tr class="pj-tot"><td></td><td><b>Projected finish</b></td><td></td><td class="num"><b>${fmt(proj.total)}</b></td><td></td><td class="num"><b>${fmt(proj.total)}</b></td></tr></tbody></table></div>
+    <details class="defs"><summary>How this is calculated</summary><ul>
+        <li><b>Hyrox volume</b> = ½ × (km run ÷ 8) + ½ × (station % ÷ 8). This workout: ${fmtNum((p.runs * p.dist) / 1000, 1)} km and ${tPlanStations(p).reduce((s, k) => s + p.st[k] * tCnt(p, k), 0)}% of stations, so ${fmtNum(M.vol)}.</li>
+        <li><b>At today's rate</b> = total time ÷ volume. It's a quick, linear figure.</li>
+        <li><b>Projected full Hyrox</b> adds up the 16 segments above. Runs: with a fade (4+ runs today, slower at the end), Run 1 is at today's fresh pace and each run after it slows by today's fade per run, carried on to Run 8; otherwise every run is at today's average pace. Your averages come from your other finished Sim workouts, scaled to full volume. Stations assume no extra fatigue over a full Hyrox, so it's optimistic for short workouts, and short runs (such as 500 m) flatter your per-km pace.</li>
+        <li><b>vs your best</b> (here and in Segments) compares with your best per full volume for that station in earlier Sim workouts (runs: pace per km at the same run distance). <b>PB</b> means faster than all of them by at least a second.</li></ul></details></section>`;
 }
 
 /** Run fade: the last runs compared with the first ones, as a % (8 runs: runs 6–8 vs runs 1–2). Needs 4+ runs. */
@@ -4027,10 +4059,21 @@ function tAvgIndex(list) {
     return Object.fromEntries(Object.entries(acc).map(([b, l]) => [b, { avg: l.reduce((s, v) => s + v, 0) / l.length, n: l.length }]));
   };
 }
-/** Projected full Hyrox from parts: runs at today's pace × 8 km; stations done today scaled to 100%; the rest from the athlete's own averages, else typical. */
+/** The 8 race runs (pace per km) projected from today's runs. With a fade (4+ runs, slower at the end), Run 1 is today's fresh pace and each
+ *  later run slows by today's fade per run, carried on to Run 8; otherwise every run is at today's average pace. */
+function tProjRuns(M) {
+  const v = M.runs.map(r => r.perFull), f = tFade(M.runs);
+  if (f == null || f <= 0) return { runs: Array(8).fill(M.runPace), fade: false };
+  const { a, z } = tFadeParts(v.length), gap = (v.length - (z - 1) / 2) - (a + 1) / 2, r = f / gap;
+  const p1 = avgOf(v.slice(0, a)) / (1 + r * ((a + 1) / 2 - 1));
+  return { runs: Array.from({ length: 8 }, (_, k) => p1 * (1 + r * k)), fade: true, perRun: r };
+}
+/** Projected full Hyrox from parts: 8 runs from today (with today's fade, see tProjRuns); stations done today scaled to 100%; the rest from
+ *  the athlete's own averages, else typical. */
 function tProject(M, avgs) {
   if (M.runPace == null) return null;
-  const parts = [{ b: 'run', ms: M.runPace * 8, label: `Runs 8 km @ ${fmt(M.runPace)}`, src: 'today' }];
+  const pr = tProjRuns(M), runMs = pr.runs.reduce((s, x) => s + x, 0);
+  const parts = [{ b: 'run', ms: runMs, runs: pr.runs, fade: pr.fade, perRun: pr.perRun, label: `Runs 8 km @ ${fmt(runMs / 8)}`, src: 'today' }];
   T_STATIONS.forEach(k => {
     const mine = M.sts.filter(r => r.b === k);
     if (mine.length) parts.push({ b: k, ms: mine.reduce((s, r) => s + r.perFull, 0) / mine.length, src: 'today' });
@@ -4038,7 +4081,7 @@ function tProject(M, avgs) {
     else parts.push({ b: k, ms: T_TYPICAL[k], src: 'typical' });
   });
   const n = src => parts.filter(x => x.src === src).length;
-  return { parts, total: parts.reduce((s, x) => s + x.ms, 0), today: n('today'), avg: n('avg'), typical: n('typical') };
+  return { parts, total: parts.reduce((s, x) => s + x.ms, 0), today: n('today') - 1, avg: n('avg'), typical: n('typical') }; // counts are stations (the run part is always today)
 }
 const tBestKey = (r, p) => (r.b === 'run' ? 'run' + p.dist : r.b);
 /** The athlete's best per-full-volume split for each segment type (runs: per km at the same distance) in finished workouts before W. */
