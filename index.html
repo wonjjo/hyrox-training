@@ -737,6 +737,8 @@
   .badge.dq { background: #eb6263; color: #191919; }
   .badge.adj { background: #338ced; color: #191919; }
   .cats { display: flex; gap: 8px; margin: 0 0 12px; flex-wrap: wrap; }
+  .reccats { margin: 0 0 14px; } .reccats .ts2-opt { min-width: 150px; } /* Event Data's event-type picker, in the add-athlete preset style */
+  @media (max-width: 700px) { .reccats { display: grid; grid-template-columns: 1fr 1fr; } .reccats .ts2-opt { min-width: 0; } }
   .cat { background: var(--surface-1); color: var(--text-secondary); padding: 10px 18px; border-radius: 999px; font-size: 16px; font-weight: 700; border: 1px solid var(--surface-3); }
   .cat.on { background: var(--accent); color: #fff; border-color: var(--accent); }
   .tabs { display: flex; gap: 6px; margin: 0 0 18px; flex-wrap: wrap; border-bottom: 1px solid var(--surface-2); padding-bottom: 10px; }
@@ -2865,7 +2867,8 @@ function renderRecords() {
         <label class="btn ghost filebtn">Open CSV files<input type="file" accept=".csv,text/csv" multiple data-files hidden></label>
       </div>
     </div>
-    <div class="cats">${REC_CATS.map(([k, l]) => `<button class="cat ${recCat === k ? 'on' : ''}" data-act="rcat" data-cat="${k}">${l}</button>`).join('')}</div>
+    <div class="ts2-btnrow reccats">${REC_CATS.map(([k, l]) => { const n = k === 'scramble' || k === 'blind' ? globalStats(k).evs.length : tStatsAll(k).list.length, w = k === 'scramble' || k === 'blind' ? 'event' : 'workout';
+      return `<button class="ts2-opt sm ${recCat === k ? 'on' : ''}" data-act="rcat" data-cat="${k}">${l}<small>${n ? `${n} ${w}${n === 1 ? '' : 's'}` : `no ${w}s yet`}</small></button>`; }).join('')}</div>
     ${recordsStatusNote()}
     ${isSc && G.fin.length ? `<div class="tiles">
       <div class="tile hero"><div class="k">Best solo-equivalent</div><div class="v">${fmt(best.M.soloEq)}</div><div class="s">${evDate(best.D)} · ${evSetup(best.D)}</div></div>
