@@ -346,6 +346,16 @@
   .bdcard .bdpb .a { font-size: 19px; font-weight: 700; color: var(--text-secondary); margin-top: 3px; }
   .bdcard .pill { position: absolute; right: 12px; top: 10px; font-size: 12px; font-weight: 800; border-radius: 999px; padding: 3px 10px; background: rgba(0, 0, 0, 0.25); color: var(--text-secondary); white-space: nowrap; }
   .bdcard .pill.busyp { background: #191919; color: #f6c25b; }
+
+  /* Repeat card: the same block again right after Done. Covers the middle of the block panel (never the buttons), holds 2 s, gone by 2.6 s. */
+  .bdrep { position: absolute; inset: 0; z-index: 4; border-radius: inherit; display: flex; align-items: center; justify-content: center; gap: 4%; pointer-events: none;
+    background: radial-gradient(ellipse at 50% 50%, rgba(8,8,8,.92) 0%, rgba(8,8,8,.84) 55%, rgba(8,8,8,.7) 100%); animation: bdrep 2.6s linear forwards; }
+  .bdrep svg { height: 86%; aspect-ratio: 1; display: block; filter: drop-shadow(0 4px 10px rgba(0,0,0,.7)); animation: bdrepin .35s ease-out; }
+  .bdrep .x { font: 900 clamp(26px, 4.4vw, 54px)/1 Inter, system-ui, sans-serif; color: var(--rc); font-variant-numeric: tabular-nums; letter-spacing: -.02em; text-shadow: 0 2px 8px rgba(0,0,0,.7); animation: bdrepin .35s ease-out; }
+  .bdboard.dense .bdrep .x { font-size: 30px; }
+  .bdboard.port .bdrep .x { font-size: 22px; }
+  @keyframes bdrep { 0% { opacity: 0; } 5% { opacity: 1; } 77% { opacity: 1; } 100% { opacity: 0; } }
+  @keyframes bdrepin { 0% { transform: scale(.7); } 60% { transform: scale(1.06); } 100% { transform: scale(1); } }
   .bdcard .allw { margin-top: 4px; font-size: 13px; font-weight: 700; color: #f6c25b; }
   .bdcard .bbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; flex: none; }
   .bdcard .bbtns button { height: 64px; border-radius: 12px; font-size: 21px; font-weight: 800; }
@@ -1811,6 +1821,10 @@ function bdDone(m) {
   bdCommit(before); render(); moved.forEach(w => bdFlash(w, `Now ${BD_SHORT[ev.bd.decks[w][0]]}`));
   const E = enriched(), r = [...E].reverse().find(x => x.m === m);
   bdFlash(m, `✓ ${r ? fmt(r.split) : BD_SHORT[b]}`, true);
+  if (!ev.end && ev.bd.decks[m][0] === b) { // the next card is the same block again: count the run of it in a row
+    let n = 1; for (let i = ev.log.length - 1; i >= 0; i--) { const e = ev.log[i]; if (e.m !== m) continue; if (e.b !== b) break; n++; }
+    bdRepeat(m, n);
+  }
   if (ev.end) { releaseAwake(); toast(`Finished! Team time ${fmt(ev.end - ev.start)}`); setTimeout(() => { if (ev.end) { view = 'results'; render(); } }, 1800); }
 }
 function bdPass(m) {
@@ -1847,6 +1861,48 @@ function bdRedo() {
   if (ev.end) { releaseAwake(); setTimeout(() => { if (ev.end) { view = 'results'; render(); } }, 1800); }
 }
 const BD_HOLD = 2600, bdHeld = {}; // m → { text, ok, t }: the note a card timer is holding
+
+/** Repeat marks (original, flat): ×2 a playing-card jester, ×3 a horned demon mask over flames, ×4+ a skull and crossbones. */
+function bdRepArt(n) {
+  if (n >= 4) return `<svg viewBox="0 0 100 100">
+    <g stroke="#ddd6c6" stroke-width="9" stroke-linecap="round"><line x1="16" y1="64" x2="84" y2="94"/><line x1="84" y1="64" x2="16" y2="94"/></g>
+    <g fill="#ddd6c6"><circle cx="11" cy="61" r="6"/><circle cx="18" cy="57" r="5"/><circle cx="89" cy="61" r="6"/><circle cx="82" cy="57" r="5"/><circle cx="11" cy="97" r="6"/><circle cx="18" cy="99" r="5"/><circle cx="89" cy="97" r="6"/><circle cx="82" cy="99" r="5"/></g>
+    <path d="M50 6C30 6 17 20 17 38c0 11 5 18 11 22l1 11c0 3 2 5 5 5h32c3 0 5-2 5-5l1-11c6-4 11-11 11-22C83 20 70 6 50 6z" fill="#ece6d8"/>
+    <path d="M50 6C30 6 17 20 17 38c0 11 5 18 11 22l1 11c0 3 2 5 5 5h16V6z" fill="#d7d0bf"/>
+    <path d="M27 40c2-7 9-10 17-8 2 6 0 13-7 15-6 1-11-2-10-7zM73 40c-2-7-9-10-17-8-2 6 0 13 7 15 6 1 11-2 10-7z" fill="#191919"/>
+    <path d="M50 49l-5 10h10z" fill="#191919"/>
+    <path d="M36 66h28M40 66v8M46 66v9M52 66v9M58 66v8" stroke="#191919" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M24 30c3-6 8-10 14-12" stroke="#fff" stroke-opacity=".45" stroke-width="2" fill="none" stroke-linecap="round"/></svg>`;
+  if (n === 2) return `<svg viewBox="0 0 100 100">
+    <path d="M50 40C42 26 30 16 12 14c8 8 12 18 13 30z" fill="#c8362d"/><path d="M50 40C58 26 70 16 88 14c-8 8-12 18-13 30z" fill="#e0b13a"/>
+    <path d="M38 40C40 24 44 12 50 4c6 8 10 20 12 36z" fill="#1d1d1d"/><path d="M50 4c6 8 10 20 12 36H50z" fill="#c8362d"/>
+    <circle cx="12" cy="14" r="5" fill="#e0b13a"/><circle cx="88" cy="14" r="5" fill="#c8362d"/><circle cx="50" cy="5" r="5" fill="#e0b13a"/>
+    <path d="M22 44h56l-2 6H24z" fill="#f0e6cf"/><path d="M22 44h8v6h-6zM38 44h8v6h-8zM54 44h8v6h-8zM70 44h8l-2 6h-6z" fill="#1d1d1d" opacity=".85"/>
+    <path d="M27 50h46c0 22-10 38-23 38S27 72 27 50z" fill="#ece6d8"/><path d="M50 50v38c-13 0-23-16-23-38z" fill="#d9d1bf"/>
+    <path d="M33 60c4-3 9-3 13 0l-2 5c-3-2-6-2-9 0zM67 60c-4-3-9-3-13 0l2 5c3-2 6-2 9 0z" fill="#1d1d1d"/>
+    <path d="M36 62l-2 -6M64 62l2 -6" stroke="#c8362d" stroke-width="1.6"/>
+    <path d="M37 74c8 6 18 6 26 0" fill="none" stroke="#c8362d" stroke-width="3.4" stroke-linecap="round"/>
+    <path d="M28 88l6-6 6 8 5-8 5 8 5-8 5 8 6-8 6 6-10 6H38z" fill="#c8362d"/><path d="M33 82l6 8 5-8 6 8 5-8 6 8 5-8" fill="none" stroke="#e0b13a" stroke-width="1.6"/></svg>`;
+  const hi = '#d9473a', lo = '#8f2219', ink = '#161616';
+  return `<svg viewBox="0 0 100 100">
+    <path d="M18 74c-6-16 2-28 8-38 3 9 6 14 10 18 0-14 6-26 14-38 8 12 14 24 14 38 4-4 7-9 10-18 6 10 14 22 8 38z" fill="#e8742c" opacity=".9"/>
+    <path d="M30 30C22 22 20 10 24 2c4 10 10 16 18 20zM70 30c8-8 10-20 6-28-4 10-10 16-18 20z" fill="#ece6d8"/><path d="M30 30C22 22 20 10 24 2l4 12c2 6 7 10 14 8z" fill="#bdb6a6"/>
+    <path d="M50 14l20 6 12 18-3 22-14 19-15 8-15-8-14-19-3-22 12-18z" fill="${hi}"/>
+    <path d="M50 14l-20 6-12 18 3 22 14 19 15 8z" fill="${lo}"/>
+    <path d="M50 14v73" stroke="${ink}" stroke-opacity=".25" stroke-width="1.5"/>
+    <path d="M27 42l17 6-2 5-15-4zM73 42l-17 6 2 5 15-4z" fill="${ink}"/>
+    <path d="M30 44l12 4" stroke="#ffcf5a" stroke-width="1.6"/><path d="M70 44l-12 4" stroke="#ffcf5a" stroke-width="1.6"/>
+    <path d="M37 68c8 4 18 4 27-2" fill="none" stroke="${ink}" stroke-width="3" stroke-linecap="round"/>
+    <path d="M42 69l2 6 3-5zM56 68l2 5 2-6z" fill="#ece6d8"/></svg>`;
+}
+/** Over the middle of athlete m's block panel (never the buttons): their new card is the same block again (n in a row). */
+function bdRepeat(m, n) {
+  const c = $app.querySelector(`.bdcard[data-m="${m}"]`), pnl = c && c.querySelector('.panel'); if (!pnl) return;
+  pnl.querySelectorAll('.bdrep').forEach(e => e.remove());
+  const col = n >= 4 ? '#ece6d8' : n === 3 ? '#ff7a5c' : '#f0c060';
+  pnl.insertAdjacentHTML('beforeend', `<div class="bdrep" style="--rc:${col}">${bdRepArt(n)}<span class="x">×${n}</span></div>`);
+  const el = pnl.querySelector('.bdrep'); setTimeout(() => { if (el.isConnected) el.remove(); }, 2650);
+}
 function bdFlash(m, text, ok) { bdHeld[m] = { text, ok: !!ok, t: Date.now() }; const c = $app.querySelector(`.bdcard[data-m="${m}"]`); if (!c) return; const fin = c.classList.contains('fin'), el = c.querySelector('.bdct'), html = bdTimerHTML(m, fin);
   if (el) el.outerHTML = html; else (fin ? c : c.querySelector('.panel') || c).insertAdjacentHTML('beforeend', html); }
 /** The card timer: running time on the current card (from when it was revealed), plus any held note fading out.
