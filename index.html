@@ -1106,7 +1106,7 @@ function enrichedFor(D) {
   const prev = Array(D.N).fill(D.start), hasPrev = Array(D.N).fill(false);
   const cur = Array(D.N).fill(null);
   const typeCount = {};
-  const acts = D.bd ? (D.bd.acts || []).filter(a => a.type === 'pass' || a.type === 'claim') : null;
+  const acts = D.bd ? (D.bd.acts || []).filter(a => a.type === 'pass' || a.type === 'claim' || a.type === 'switch') : null; // a switch (equipment freed up while waiting) restarts the split too
   const out = D.log.map((e, i) => {
     typeCount[e.b] = (typeCount[e.b] || 0) + 1;
     if (acts) acts.forEach(a => { if (a.m === e.m && a.t <= e.t && a.t > prev[e.m]) prev[e.m] = a.t; }); // card revealed by a Pass or Claim
@@ -1669,7 +1669,7 @@ function renderBdSetup(d, locked) {
         <p class="note">A pass puts the block back into the athlete's own hidden list at a random later spot and draws the next one.</p>
         <label class="sel" style="margin-top:12px"><span>Sled Pull</span><select data-cfg="bdPull" ${locked ? 'disabled' : ''}>
           <option value="any" ${draft.bdPull !== 'after' ? 'selected' : ''}>Any time</option><option value="after" ${draft.bdPull === 'after' ? 'selected' : ''}>After all Sled Push (one sled)</option></select></label>
-        <p class="note">After all Sled Push: while any Sled Push is left in anyone's deck, a Sled Pull that comes up is passed automatically, to a random later spot. It doesn't use one of the athlete's passes.</p>
+        <p class="note">After all Sled Push: while any Sled Push is left in anyone's deck, a Sled Pull that comes up is passed automatically, to a random later spot. A card whose equipment is all in use is passed the same way. Neither uses one of the athlete's passes.</p>
       </div>
       <div>
         <div class="lab">Deal check · share of the work per athlete (aim ${fmtNum(share, 1)}%)</div>
@@ -1718,18 +1718,45 @@ function bdStartState(start) {
   const decks = d ? d.decks.map(x => x.slice()) : bdDeal(N, HYROX, pts);
   settings.bdDeal = null; save(KEY_SETTINGS, settings); // a deal is used once; the next event gets a fresh one
   const st = { pts, passes: settings.bdPasses || 'unl', pullAfter: settings.bdPull === 'after', decks, dealt: decks.map(x => x.slice()), used: Array(N).fill(0), acts: [], drawn: Array(N).fill(start), hist: [], redo: [] };
-  bdHoldPulls(st);
+  bdAutoPass(st); // athletes in order: the first ones get the equipment
   return st;
 }
-/** "Sled Pull after all Sled Push" (one sled): while any Sled Push is left in any deck, a Sled Pull at the front of a deck is passed
- *  automatically to a random later spot, without using a pass (repeated if the next card is a pull too). When an athlete has only
- *  Sled Pulls left, the card stays and shows that the push isn't finished. Runs whenever a card is revealed. */
+/** Automatic pass, whenever a card is revealed (at Start, after Done, Pass or Claim): if the card can't be done now it goes back to a
+ *  random later spot in that athlete's deck, without using one of their passes, until one that can be done comes up.
+ *  A card can't be done now when (a) all of its equipment is taken by teammates' current cards (they were there first), or
+ *  (b) it's a Sled Pull while Sled Push is left anywhere and the "Sled Pull after all Sled Push" option is on.
+ *  If every card left in the deck is blocked, the card stays and its badge says what it's waiting for. */
 const bdPushesLeft = bd => bd.decks.reduce((t, d) => t + d.filter(b => b === 'push').length, 0);
-function bdHoldPulls(bd = ev.bd) {
-  if (!bd.pullAfter || !bdPushesLeft(bd)) return;
-  bd.decks.forEach(dk => {
-    for (let g = 0; g < 50 && dk[0] === 'pull' && dk.some(b => b !== 'pull'); g++) { const b = dk.shift(); dk.splice(1 + Math.floor(Math.random() * dk.length), 0, b); }
+/** Can athlete m start card k now, as a newcomer (behind everyone already on that equipment)? others: whose current cards count
+ *  (default: all teammates). */
+function bdBlocked(bd, m, k, others) {
+  if (k === 'pull' && bd.pullAfter && bdPushesLeft(bd)) return true;
+  const q = bdEquipOf(k); if (!q) return false;
+  const who = others || bd.decks.map((_, o) => o).filter(o => o !== m);
+  return who.filter(o => bd.decks[o].length && q.keys.includes(bd.decks[o][0])).length >= q.n;
+}
+/** Is athlete m waiting on their current card? (queue for each piece of equipment in order of reveal time, then athlete order) */
+function bdWaiting(bd, m) {
+  const k = bd.decks[m][0]; if (k == null) return false;
+  if (k === 'pull' && bd.pullAfter && bdPushesLeft(bd)) return true;
+  const q = bdEquipOf(k); if (!q) return false;
+  const users = bd.decks.map((_, o) => o).filter(o => bd.decks[o].length && q.keys.includes(bd.decks[o][0])).sort((a, b) => bd.drawn[a] - bd.drawn[b] || a - b);
+  return users.indexOf(m) >= q.n;
+}
+const bdCycle = (dk, ok) => { for (let g = 0; g < 60 && dk.length > 1 && !ok(dk[0]) && dk.some((b, i) => i > 0 && ok(b)); g++) { const b = dk.shift(); dk.splice(1 + Math.floor(Math.random() * dk.length), 0, b); } };
+/** ms: the athletes whose card was just revealed (checked as newcomers). At Start (no ms) everyone is settled in order, so earlier
+ *  athletes get the equipment. After a tap, athletes left waiting are checked again: if another of their cards can be started now,
+ *  they switch to it (its time counts from now). Returns those who switched. */
+function bdAutoPass(bd = ev.bd, ms, now = Date.now()) {
+  if (!ms) { const list = bd.decks.map((_, m) => m); list.forEach((m, idx) => bdCycle(bd.decks[m], k => !bdBlocked(bd, m, k, list.slice(0, idx)))); return []; }
+  ms.forEach(m => bdCycle(bd.decks[m], k => !bdBlocked(bd, m, k)));
+  const moved = [];
+  bd.decks.forEach((dk, w) => {
+    if (ms.includes(w) || dk.length < 2 || !bdWaiting(bd, w)) return;
+    const was = dk[0]; bdCycle(dk, k => !bdBlocked(bd, w, k));
+    if (dk[0] !== was) { bd.drawn[w] = now; (bd.acts || []).push({ t: now, m: w, type: 'switch', b: dk[0] }); moved.push(w); }
   });
+  return moved;
 }
 const bdSnap = () => JSON.stringify({ decks: ev.bd.decks, log: ev.log, acts: ev.bd.acts, used: ev.bd.used, drawn: ev.bd.drawn, end: ev.end });
 function bdRestore(s) { const o = JSON.parse(s); Object.assign(ev.bd, { decks: o.decks, acts: o.acts, used: o.used, drawn: o.drawn }); ev.log = o.log; ev.end = o.end; }
@@ -1740,8 +1767,8 @@ function bdDone(m) {
   if (!ev.start || ev.end || !ev.bd.decks[m].length) return;
   const before = bdSnap(), now = Date.now(), b = ev.bd.decks[m].shift();
   ev.log.push({ t: now, m, b }); ev.bd.drawn[m] = now;
-  if (ev.log.length >= TOTAL) ev.end = now; else bdHoldPulls();
-  bdCommit(before); render();
+  const moved = ev.log.length >= TOTAL ? (ev.end = now, []) : bdAutoPass(ev.bd, [m], now);
+  bdCommit(before); render(); moved.forEach(w => bdFlash(w, `Now ${BD_SHORT[ev.bd.decks[w][0]]}`));
   const E = enriched(), r = [...E].reverse().find(x => x.m === m);
   bdFlash(m, `✓ ${r ? fmt(r.split) : BD_SHORT[b]}`, true);
   if (ev.end) { releaseAwake(); toast(`Finished! Team time ${fmt(ev.end - ev.start)}`); setTimeout(() => { if (ev.end) { view = 'results'; render(); } }, 1800); }
@@ -1751,14 +1778,14 @@ function bdPass(m) {
   if (!ev.start || ev.end || dk.length < 2 || bdPassLeft(m) <= 0) return;
   const before = bdSnap(), now = Date.now(), b = dk.shift();
   dk.splice(1 + Math.floor(Math.random() * dk.length), 0, b); // anywhere after the new current card
-  ev.bd.used[m]++; ev.bd.drawn[m] = now; ev.bd.acts.push({ t: now, m, type: 'pass', b }); bdHoldPulls();
-  bdCommit(before); render(); bdFlash(m, `Passed ${BD_SHORT[b]}`);
+  ev.bd.used[m]++; ev.bd.drawn[m] = now; ev.bd.acts.push({ t: now, m, type: 'pass', b }); const moved = bdAutoPass(ev.bd, [m], now);
+  bdCommit(before); render(); bdFlash(m, `Passed ${BD_SHORT[b]}`); moved.forEach(w => bdFlash(w, `Now ${BD_SHORT[ev.bd.decks[w][0]]}`));
 }
 function bdClaim(m, f) {
   const src = ev.bd.decks[f];
   if (!ev.start || ev.end || ev.bd.decks[m].length || src.length < 2) return;
   const before = bdSnap(), now = Date.now();
-  const pick = [...src.keys()].slice(1), ok = ev.bd.pullAfter && bdPushesLeft(ev.bd) ? pick.filter(i => src[i] !== 'pull') : pick; // never their current card; no pull while pushes are left, if possible
+  const pick = [...src.keys()].slice(1), ok = pick.filter(i => !bdBlocked(ev.bd, m, src[i])); // never their current card; one they can do now, if there is one
   const from = (ok.length ? ok : pick), b = src.splice(from[Math.floor(Math.random() * from.length)], 1)[0];
   ev.bd.decks[m].unshift(b); ev.bd.drawn[m] = now; ev.bd.acts.push({ t: now, m, type: 'claim', b, from: f });
   bdCommit(before); render(); bdFlash(m, `From ${names[f]}`);
@@ -1873,7 +1900,7 @@ function renderBlind() {
         <span class="sw" style="background:${BLOCK_COLORS[k]}"></span>
         <div class="bdpb"><span class="k">Now · ${dk.length === 1 ? 'last block!' : `block ${mine.length + 1}`}</span><div class="b">${BLOCK[k].name}</div><div class="a">${BD_AMT[k]}</div></div>
         <span class="pill ${busy ? 'busyp' : ''}">${badge}</span>${bdTimerHTML(m)}</div>
-      <div class="bbtns"><button class="pass ${busy && canPass && !pullWait ? 'hint' : ''}" data-act="bdPass" data-m="${m}" ${canPass ? '' : 'disabled'}>${!canPass ? (dk.length < 2 ? 'Pass · last card' : 'Pass · none left') : busy && !pullWait ? `Pass · ${q.short} busy` : 'Pass'}</button>
+      <div class="bbtns"><button class="pass" data-act="bdPass" data-m="${m}" ${canPass ? '' : 'disabled'}>${!canPass ? (dk.length < 2 ? 'Pass · last card' : 'Pass · none left') : 'Pass'}</button>
         <button class="done" data-act="bdDone" data-m="${m}" ${ev.end ? 'disabled' : ''}>Done ✓</button></div>
       <div class="foot"><span class="stack">${'<i></i>'.repeat(Math.min(5, dk.length - 1))}</span><span class="hid">${dk.length - 1} hidden</span>${dense || !lr ? '' : `<span class="last">last: ${BLOCK[lr.b].name} in <b>${fmt(lr.split)}</b></span>`}</div></div>`;
   }).join('');
