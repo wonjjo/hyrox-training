@@ -114,7 +114,7 @@ The team does the same blocks as in Scramble, but they are **dealt to the athlet
 - **Athlete cards:** 2×2 for 2–4 athletes (with 2 or 3 the cards keep the 4-athlete size rather than stretching tall; any empty spot in the grid shows a dashed outline, like Sim's empty columns, so the screen stays balanced), 3×2 for 5–6, 4×2 for 7–8 (2 columns in portrait, at least 2 rows). Each shows:
   - name, x of n blocks, % of their own work done and passes left;
   - the current block in a panel tinted with the station color, with an equipment badge;
-  - **Pass** and **Done ✓** side by side, the same size;
+  - **Pass** and **Done ✓** side by side, the same size (76 px tall on iPad and Surface, 64 px with 5–6 athletes, 52 px on phones; the block panel above takes the rest of the card);
   - the hidden-card count and their last split.
   - Before Start, cards show how many cards are dealt, face down, and that athlete's share of the work.
 - **Card timer:** the bottom right of each card face shows the time on the current card, counted from when it was revealed (so it matches the split that's recorded, including after a Pass or Claim).
