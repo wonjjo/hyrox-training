@@ -72,6 +72,18 @@
   .last b { color: var(--text-primary); }
   .last.pulse { animation: pulse 0.8s ease-out; }
   @keyframes pulse { 0% { color: var(--accent); } 100% { color: var(--text-secondary); } }
+  .cdset { margin-top: 16px; display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 6px 14px; }
+  .cdset .lab { margin: 0; }
+  .cdstep { display: flex; align-items: center; gap: 8px; }
+  .cdstep .btn { min-width: 48px; height: 44px; padding: 0; font-size: 24px; font-weight: 700; }
+  .cdstep b { min-width: 58px; text-align: center; font-family: var(--mono); font-size: 22px; font-variant-numeric: tabular-nums; }
+  .cdset small { color: var(--text-muted); font-size: 13px; }
+  @media (max-width: 640px) { .cdset { grid-template-columns: auto auto; } .cdset small { grid-column: 1 / -1; } }
+  .cdbtn { display: flex !important; flex-direction: column; align-items: center; justify-content: center; line-height: 1; background: #191919 !important; color: #f6c25b !important; box-shadow: 0 0 0 3px #f6c25b55 !important; }
+  .cdbtn b { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+  .cdbtn small { font-size: 12px; font-weight: 600; color: var(--text-muted); margin-top: 4px; }
+  .start.cdbtn { padding: 8px 64px; } .start.cdbtn b { font-size: 40px; }
+  .tstartbtn.cdbtn b { font-size: 1.3em; }
   .start { background: var(--accent); color: #fff; font-size: 30px; font-weight: 700; padding: 16px 64px; border-radius: 16px; box-shadow: 0 0 0 6px var(--accent-soft); }
   .start:active { background: var(--accent-press); }
   .actions { display: flex; justify-content: flex-end; align-items: center; gap: 10px; }
@@ -998,9 +1010,46 @@ function releaseAwake() { try { wakeLock && wakeLock.release(); } catch (e) {} w
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && (anyEventRunning() || (typeof tRunning === 'function' && tRunning().length))) keepAwake(); });
 
 /* ================= Actions ================= */
-function startEvent() {
+/* ================= Start countdown (Scramble, Shuffle and each Sim athlete) ================= */
+const CD_DEF = 5, CD_STEPS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 25, 30, 45, 60]; // seconds; 0 = start at once
+const cdOf = v => (v == null || !CD_STEPS.includes(+v) ? CD_DEF : +v);
+const cdStep = (v, d) => CD_STEPS[Math.max(0, Math.min(CD_STEPS.length - 1, CD_STEPS.indexOf(cdOf(v)) + d))];
+const cdLabel = v => (cdOf(v) ? fmt(cdOf(v) * 1000) : 'Off');
+/** − value + stepper for a countdown setting; act is the data-act (or data-tact) attribute name and value. */
+const cdStepper = (v, attr, act) => `<div class="cdset"><span class="lab">Start countdown</span><div class="cdstep">
+    <button class="btn ghost" ${attr}="${act}" data-cdd="-1" ${cdOf(v) === 0 ? 'disabled' : ''} aria-label="Shorter">−</button><b>${cdLabel(v)}</b>
+    <button class="btn ghost" ${attr}="${act}" data-cdd="1" ${cdOf(v) === 60 ? 'disabled' : ''} aria-label="Longer">+</button></div>
+    <small>${cdOf(v) ? 'counts down after Start is tapped, then the clock starts' : 'the clock starts as soon as Start is tapped'}</small></div>`;
+const cdRuns = {}; // key → { end (ms), fire(startTime) }
+let cdTimer = null;
+const cdLeft = key => (cdRuns[key] ? Math.max(0, cdRuns[key].end - Date.now()) : null);
+/** Start a countdown of secs; fire(t) is called with the exact start time when it ends (at once when secs is 0). */
+function cdBegin(key, secs, fire) {
+  if (!secs) return fire(Date.now());
+  cdRuns[key] = { end: Date.now() + secs * 1000, fire };
+  if (!cdTimer) cdTimer = setInterval(cdTick, 100);
+  keepAwake(); render();
+}
+function cdCancel(key) { delete cdRuns[key]; render(); }
+function cdTick() {
+  Object.keys(cdRuns).forEach(key => {
+    const left = cdRuns[key].end - Date.now();
+    if (left <= 0) { const { end, fire } = cdRuns[key]; delete cdRuns[key]; fire(end); return; }
+    document.querySelectorAll(`[data-cdv="${key}"]`).forEach(el => { el.textContent = fmt(Math.ceil(left / 1000) * 1000); });
+  });
+  if (!Object.keys(cdRuns).length) { clearInterval(cdTimer); cdTimer = null; }
+}
+/** The countdown in place of a Start button: tap it to cancel. */
+const cdButton = (key, cls, attrs) => `<button class="${cls} cdbtn" ${attrs}><b data-cdv="${key}">${fmt(Math.ceil(cdLeft(key) / 1000) * 1000)}</b><small>tap to cancel</small></button>`;
+/** Start tapped on the Scramble or Shuffle board. */
+function startTapped() {
+  const key = 'team:' + KIND, k = KIND;
+  if (cdRuns[key]) return cdCancel(key);
+  cdBegin(key, cdOf(settings.countdown), t => withKind(k, () => { if (!ev.start) startEvent(t); }));
+}
+function startEvent(t) {
   const mode = settings.mode === 'blind' ? 'blind' : 'classic';
-  ev = { start: Date.now(), end: null, log: [], redo: [], cfg: { athletes: settings.athletes, hyrox: settings.hyrox, division: settings.division, mode } };
+  ev = { start: t || Date.now(), end: null, log: [], redo: [], cfg: { athletes: settings.athletes, hyrox: settings.hyrox, division: settings.division, mode } };
   applyConfig();
   if (mode === 'blind') ev.bd = bdStartState(ev.start);
   save(KEY_EVENT, ev);
@@ -1347,6 +1396,7 @@ function parseRecord(text, file) {
 /* ================= Render: setup ================= */
 function renderSetup() {
   if (!draft) draft = { athletes: settings.athletes, hyrox: settings.hyrox, division: settings.division, names: [...names] };
+  if (draft.countdown === undefined) draft.countdown = cdOf(settings.countdown);
   bdDraftInit();
   const locked = !!ev.start; // athlete count and Hyrox are frozen once an event starts
   draft.mode = KINDS[KIND].mode; // the event decides the mode
@@ -1377,6 +1427,7 @@ function renderSetup() {
     </div>
     ${locked ? '<p class="note">An event is in progress, so the athlete count, Hyrox and division are locked. Reset the event (••• menu) to change them. Names can still be edited.</p>' : ''}
     <div class="chips">${counts.map(c => `<div class="chip"><span>${c.b.name}<small>${c.b.unit} per block</small></span><b>${c.n}</b></div>`).join('')}</div>
+    ${cdStepper(draft.countdown, 'data-act', 'cdStep')}
     ${rounded.length ? `<p class="note">${rounded.map(c => c.b.name).join(', ')} come to ${rounded[0].exact} blocks at ${fmtX(d.hyrox)} and are rounded up to ${rounded[0].n}.</p>` : ''}
     <h2>Athletes</h2>
     <div class="namegrid">${Array.from({ length: d.athletes }, (_, i) => `<label class="field"><span class="dot" style="background:${MEMBER_COLORS[i]}"></span>
@@ -1501,7 +1552,7 @@ function renderEvent() {
         <div class="sub"><b class="tnum">${done}</b> / ${TOTAL} blocks</div></div></div>
       <div class="center">${ev.start
         ? `<div id="clock" class="clock ${ev.end ? 'final' : ''}">${clockText}</div>`
-        : `<button class="start" data-act="start">Start</button>`}</div>
+        : cdRuns['team:' + KIND] ? cdButton('team:' + KIND, 'start', 'data-act="cdTeam"') : `<button class="start" data-act="start">Start</button>`}</div>
       <div class="actions">
         <button class="btn ghost big" data-act="undo" ${done ? '' : 'disabled'}>Undo</button>
         <button class="btn ghost big" data-act="redo" ${ev.redo && ev.redo.length ? '' : 'disabled'}>Redo${ev.redo && ev.redo.length > 1 ? ` (${ev.redo.length})` : ''}</button>
@@ -2005,7 +2056,7 @@ function renderBlind() {
   $app.innerHTML = `<div class="bdboard ${dense ? 'dense' : ''} ${portrait ? 'port' : ''}">
     <header class="bdtop">${HOME_BTN}
       <div class="ttl">Hyrox Shuffle<small>${N} athletes · ${fmtX(HYROX)} Hyrox · ${TOTAL} blocks</small></div>
-      ${started ? `<div id="clock" class="clock ${ev.end ? 'final' : ''}">${clockText}</div>` : `<button class="start" data-act="start">Start</button>`}
+      ${started ? `<div id="clock" class="clock ${ev.end ? 'final' : ''}">${clockText}</div>` : cdRuns['team:' + KIND] ? cdButton('team:' + KIND, 'start', 'data-act="cdTeam"') : `<button class="start" data-act="start">Start</button>`}
       <div class="actions">
         <button class="btn ghost big" data-act="undo" ${bd.hist.length ? '' : 'disabled'}>Undo</button>
         <button class="btn ghost big" data-act="redo" ${bd.redo.length ? '' : 'disabled'}>Redo</button>
@@ -2575,6 +2626,7 @@ async function loadRecords(force) {
  * records/ through GitHub's API. Without a token (every other visitor) nothing is uploaded and nothing changes.
  * Safety: a file already in records/ is only replaced if it is still exactly what this device uploaded; a file
  * changed on GitHub (e.g. a hand correction) is never overwritten. Failed uploads wait in a queue and retry. */
+const KEY_SIMCD = 'hyroxTraining.simCountdown.v1'; // last start countdown chosen in Sim's Add athletes (seconds)
 const KEY_UP = 'hyroxTraining.upload.v1';       // { token, repo, branch, auto, since, err }
 const KEY_UPQ = 'hyroxTraining.uploadQueue.v1'; // [{ name, text, at }]
 const KEY_UPD = 'hyroxTraining.uploaded.v1';    // { [file name]: { sha, h, conflict? } }
@@ -3389,7 +3441,11 @@ function tSegments(a) {
 
 /* ---------- actions ---------- */
 function tKeepAwake() { if (tRunning().length) keepAwake(); else if (!anyEventRunning()) releaseAwake(); }
-function tStart(id) { const a = tAth(id); if (!a || a.start) return; a.start = Date.now(); tSave(); tKeepAwake(); render(); }
+function tStart(id) {
+  const a = tAth(id); if (!a || a.start) return;
+  const key = 'sim:' + id; if (cdRuns[key]) return cdCancel(key);
+  cdBegin(key, cdOf(a.cd), t => { const b = tAth(id); if (!b || b.start) return; b.start = t; tSave(); tKeepAwake(); render(); });
+}
 function tTap(id, b) {
   const a = tAth(id); if (!a || !a.start || a.end) return;
   const P = tProgress(a);
@@ -3621,9 +3677,9 @@ function tAddSheet(doubles = false, edit = null) {
     ...(recs.status === 'ready' ? [...tStatsAll('timer').athletes.map(P => P.name), ...globalStats('scramble').athletes.map(P => P.name), ...tStatsAll('doubles').athletes.flatMap(P => P.team || [])] : [])]
     .filter((n, i, l) => l.findIndex(x => nameKey(x) === nameKey(n)) === i);
   const used = new Set(tb.athletes.map(a => a.color));
-  const st = { errs: {}, name: '', name2: '', plan: tFreshPlan('full'), division: doubles ? 'doubles-mens-open' : 'mens-open', color: MEMBER_COLORS.find(c => !used.has(c)) || MEMBER_COLORS[0], customOrder: false };
+  const st = { errs: {}, cd: cdOf(load(KEY_SIMCD)), name: '', name2: '', plan: tFreshPlan('full'), division: doubles ? 'doubles-mens-open' : 'mens-open', color: MEMBER_COLORS.find(c => !used.has(c)) || MEMBER_COLORS[0], customOrder: false };
   if (edit) {
-    Object.assign(st, { name: edit.team ? edit.team[0] : edit.name, name2: edit.team ? edit.team[1] : '', plan: JSON.parse(JSON.stringify(edit.plan)), division: edit.division, color: edit.color });
+    Object.assign(st, { name: edit.team ? edit.team[0] : edit.name, name2: edit.team ? edit.team[1] : '', plan: JSON.parse(JSON.stringify(edit.plan)), division: edit.division, color: edit.color, cd: cdOf(edit.cd) });
     st.customOrder = JSON.stringify(st.plan.seq.map(x => x.b)) !== JSON.stringify(tSpread(st.plan.runs, tStationList(st.plan)).map(x => x.b));
   }
   const scrim = document.createElement('div');
@@ -3669,6 +3725,7 @@ function tAddSheet(doubles = false, edit = null) {
           <button class="ts2-opt custom ${!p.open && (st.custom || !pk) ? 'on' : ''}" data-p="custom">Custom<small>${!p.open && (st.custom || !pk) ? 'your own settings below' : 'start from these settings'}</small></button></div>
         <div class="ts2-lab" style="margin-top:14px">Division</div>
         <div class="ts2-btnrow">${(doubles ? T_DDIVISIONS : T_DIVISIONS).map(([k, l]) => `<button class="ts2-opt sm ${st.division === k ? 'on' : ''}" data-v="${k}">${doubles ? l.replace('Doubles ', '') : l}</button>`).join('')}</div>
+        ${cdStepper(st.cd, 'data-cdx', 'step')}
       </div>
       ${p.open ? `<div class="ts2-body"><div class="ts2-left">
       <div class="ts2-head"><h3>Runs</h3></div>
@@ -3753,6 +3810,7 @@ function tAddSheet(doubles = false, edit = null) {
     else if (d.d) { p.dist = +d.d; }
     else if (d.o) { p.order = d.o; }
     else if (d.v) { st.division = d.v; }
+    else if (d.cdx) { st.cd = cdStep(st.cd, +d.cdd); save(KEY_SIMCD, st.cd); }
     else if (d.all) { T_STATIONS.forEach(k => { if (p.st[k]) p.st[k] = +d.all; }); }
     else if (d.cn) { const [k, dir] = d.cn.split(':'); p.cnt = p.cnt || {}; p.cnt[k] = Math.max(1, Math.min(T_MAX_CNT, tCnt(p, k) + Number(dir))); if (p.cnt[k] === 1) delete p.cnt[k]; regen(); }
     else if (d.tg) { if (p.st[d.tg]) { delete p.st[d.tg]; if (p.cnt) delete p.cnt[d.tg]; } else p.st[d.tg] = [...new Set(tPlanStations(p).map(k => p.st[k]))].length === 1 ? p.st[tPlanStations(p)[0]] : 100; regen(); }
@@ -3771,11 +3829,11 @@ function tAddSheet(doubles = false, edit = null) {
       if (edit) {
         if (!tAth(edit.id)) { close(); return; }
         if (edit.start) { st.errs = { foot: `${edit.name}'s clock has started, so the workout can't be changed` }; draw(); return; }
-        Object.assign(edit, { name, division: st.division, plan: JSON.parse(JSON.stringify(p)) });
+        Object.assign(edit, { name, division: st.division, cd: st.cd, plan: JSON.parse(JSON.stringify(p)) });
         if (team) edit.team = team;
         tSave(); close(); render(); return;
       }
-      const a = { id: 'a' + Date.now().toString(36), name, ...(team ? { team } : {}), color: st.color, division: st.division, plan: JSON.parse(JSON.stringify(p)), start: d.a === 'go' ? Date.now() : null, end: null };
+      const a = { id: 'a' + Date.now().toString(36), name, ...(team ? { team } : {}), color: st.color, division: st.division, cd: st.cd, plan: JSON.parse(JSON.stringify(p)), start: d.a === 'go' ? Date.now() : null, end: null };
       tb.athletes.push(a); tSave(); close(); tKeepAwake(); render(); return;
     }
     else return;
@@ -3865,7 +3923,7 @@ function renderTimer() {
     const P = tProgress(a), nx = P.next;
     h += `<div class="tath ${a.end ? 'fin' : ''}" style="--c:${a.color}">
       ${a.team ? '<span class="tdbl">Doubles</span>' : ''}<button class="tnmrow${a.team ? ' team' : ''}" data-tact="menu" data-id="${a.id}"><span><span class="dot" style="background:${a.color}"></span>${esc(a.name)}</span><span class="sub2">${tPbGapHTML(a)}${P.count}${a.plan.open ? '' : `/${P.total}`}</span></button>
-      ${!a.start ? `<div class="tstartwrap"><div><button class="tstartbtn" data-tact="start" data-id="${a.id}">Start</button><div class="tplan">${tPlanLabel(a.plan)} · ${tPlanText(a.plan)}</div></div></div>`
+      ${!a.start ? `<div class="tstartwrap"><div>${cdRuns['sim:' + a.id] ? cdButton('sim:' + a.id, 'tstartbtn', `data-tact="start" data-id="${a.id}"`) : `<button class="tstartbtn" data-tact="start" data-id="${a.id}">Start</button>`}<div class="tplan">${tPlanLabel(a.plan)} · ${tPlanText(a.plan)}</div></div></div>`
         : `<button class="tclk" data-tact="menu" data-id="${a.id}" aria-label="${esc(a.name)}: result and options"><span class="tclkt">${fmt((a.end || Date.now()) - a.start)}</span>${a.end ? '' : `<span class="tsplit">${fmt(Date.now() - tSegStart(a))}</span>`}</button>
 `}
     </div>`;
@@ -4519,7 +4577,9 @@ $app.addEventListener('click', e => {
   if (!b || b.disabled) return;
   if (b.dataset.kind && b.dataset.kind !== KIND) useKind(b.dataset.kind); // a home-card button picks Scramble or Shuffle
   switch (b.dataset.act) {
-    case 'start': startEvent(); break;
+    case 'start': startTapped(); break;
+    case 'cdTeam': cdCancel('team:' + KIND); break;
+    case 'cdStep': captureDraftNames(); draft.countdown = cdStep(draft.countdown, +b.dataset.cdd); renderSetup(); break;
     case 'press': press(+b.dataset.m, b.dataset.b, b); break;
     case 'undo': if (ev.bd && ev.cfg && ev.cfg.mode === 'blind') bdUndo(); else undoLast(); break;
     case 'redo': if (ev.bd && ev.cfg && ev.cfg.mode === 'blind') bdRedo(); else redoLast(); break;
@@ -4571,7 +4631,7 @@ $app.addEventListener('click', e => {
       const vals = draft.names.map((v, i) => (v || '').trim() || `Athlete ${i + 1}`);
       if (new Set(vals.slice(0, n).map(v => v.toLowerCase())).size < n) { toast('Each athlete needs a different name', true); return; }
       settings = ev.start ? { ...settings, names: vals } : { ...settings, athletes: draft.athletes, hyrox: draft.hyrox, division: draft.division, names: vals,
-        mode: draft.mode, bdPasses: draft.bdPasses, bdTimes: draft.bdTimes, bdDeal: draft.mode === 'blind' ? draft.bdDeal : settings.bdDeal };
+        mode: draft.mode, countdown: cdOf(draft.countdown), bdPasses: draft.bdPasses, bdTimes: draft.bdTimes, bdDeal: draft.mode === 'blind' ? draft.bdDeal : settings.bdDeal };
       names = settings.names; save(KEY_SETTINGS, settings);
       applyConfig(); draft = null;
       view = setupReturn(); render(); break;
