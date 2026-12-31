@@ -1870,8 +1870,7 @@ function bdDone(m) {
   ev.log.push({ t: now, m, b }); ev.bd.drawn[m] = now;
   const moved = ev.log.length >= TOTAL ? (ev.end = now, []) : bdAutoPass(ev.bd, [m], now);
   bdCommit(before); render(); moved.forEach(w => bdFlash(w, `Now ${BD_SHORT[ev.bd.decks[w][0]]}`));
-  const E = enriched(), r = [...E].reverse().find(x => x.m === m);
-  bdFlash(m, `✓ ${r ? fmt(r.split) : BD_SHORT[b]}`, true);
+  // no held split on the card timer: the last split already shows under the card
   if (!ev.end && ev.bd.decks[m][0] === b) { // the next card is the same block again: count the run of it in a row
     let n = 1; for (let i = ev.log.length - 1; i >= 0; i--) { const e = ev.log[i]; if (e.m !== m) continue; if (e.b !== b) break; n++; }
     bdRepeat(m, n);
