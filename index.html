@@ -302,12 +302,12 @@
   .bdtop .actions { display: flex; gap: 10px; }
   .bdwrap { flex: 1; min-height: 0; display: flex; gap: 12px; }
   .bdst { width: 150px; flex: none; background: var(--surface-1); border-radius: 16px; padding: 10px 12px; display: flex; flex-direction: column; }
-  .bdst.slim { width: 112px; }
+  .bdst.slim { width: 112px; padding-left: 9px; padding-right: 9px; }
   .bdst h4 { margin: 0 0 4px; font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-secondary); }
   .bdst .st { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 3px; border-bottom: 1px solid var(--border); min-height: 0; }
   .bdst .st:last-child { border-bottom: 0; }
   .bdst .r { display: flex; align-items: baseline; gap: 6px; }
-  .bdst .nm { font-size: 16px; font-weight: 800; }
+  .bdst .nm { font-size: 19px; font-weight: 800; } .bdst.slim .nm { font-size: 16px; } .bdst.slim .r { gap: 3px; } .bdst.slim .ct { font-size: 13px; } /* labels as in the Sim strips: RUN, SKI, PUSH … */
   .bdst .nm i { color: var(--good); font-style: normal; }
   .bdst .ct { margin-left: auto; font-size: 14px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
   .bdst .ct b { color: var(--text-primary); font-size: 17px; }
@@ -321,7 +321,7 @@
   .bdchips { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 6px; flex: none; }
   .bdchips span { position: relative; overflow: hidden; aspect-ratio: 1.15 / 1; background: var(--surface-1); border-radius: 12px;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 6px 2px 8px; color: var(--text-secondary); }
-  .bdchips span b { font-size: 14px; font-weight: 800; color: var(--text-primary); white-space: nowrap; }
+  .bdchips span b { font-size: 16px; font-weight: 800; color: var(--text-primary); white-space: nowrap; }
   .bdchips span em { font-style: normal; font-size: 13px; font-variant-numeric: tabular-nums; }
   .bdchips span em strong { font-size: 22px; font-weight: 800; color: var(--text-primary); }
   .bdchips span i { position: absolute; left: 0; bottom: 0; height: 5px; background: var(--sc); }
@@ -814,7 +814,7 @@
     .bdboard.port .bdcards { grid-auto-rows: minmax(min-content, 1fr); gap: 8px; }
     .bdboard.port .bdtop .clock { min-height: 52px; margin: 2px 0; }
     .bdchips span { aspect-ratio: auto; height: 52px; }
-    .bdchips span b { font-size: 13px; } .bdchips span em strong { font-size: 18px; }
+    .bdchips span b { font-size: 14px; } .bdchips span em strong { font-size: 18px; }
     .bdboard.port .bdcard { padding: 8px 12px 9px; }
     .bdboard.port .bdcard .ch .nm { font-size: 18px; }
     .bdboard.port .bdcard .ch .meta { font-size: 12px; }
@@ -1827,8 +1827,8 @@ function renderBlind() {
     return { b, c, full, note };
   });
   const stCol = portrait
-    ? `<div class="bdchips">${st.map(x => `<span class="${x.full ? 'full' : ''}" style="--sc:${BLOCK_COLORS[x.b.key]}"><b>${BD_SHORT[x.b.key]}${x.full ? ' ✓' : ''}</b><em><strong>${x.c}</strong>/${x.b.total}</em><i style="width:${(x.c / x.b.total) * 100}%"></i></span>`).join('')}</div>`
-    : `<aside class="bdst ${dense ? 'slim' : ''}">${dense ? '' : '<h4>Team · stations</h4>'}${st.map(x => `<div class="st ${x.full ? 'full' : ''}"><div class="r"><span class="nm">${BD_SHORT[x.b.key]}${x.full ? ' <i>✓</i>' : ''}</span><span class="ct"><b>${x.c}</b>/${x.b.total}</span></div><div class="bb"><i style="width:${(x.c / x.b.total) * 100}%;background:${BLOCK_COLORS[x.b.key]}"></i></div>${dense ? '' : x.note}</div>`).join('')}</aside>`;
+    ? `<div class="bdchips">${st.map(x => `<span class="${x.full ? 'full' : ''}" style="--sc:${BLOCK_COLORS[x.b.key]}"><b>${BLOCK[x.b.key].abbr}${x.full ? ' ✓' : ''}</b><em><strong>${x.c}</strong>/${x.b.total}</em><i style="width:${(x.c / x.b.total) * 100}%"></i></span>`).join('')}</div>`
+    : `<aside class="bdst ${dense ? 'slim' : ''}">${dense ? '' : '<h4>Team · stations</h4>'}${st.map(x => `<div class="st ${x.full ? 'full' : ''}"><div class="r"><span class="nm">${BLOCK[x.b.key].abbr}${x.full ? ' <i>✓</i>' : ''}</span><span class="ct"><b>${x.c}</b>/${x.b.total}</span></div><div class="bb"><i style="width:${(x.c / x.b.total) * 100}%;background:${BLOCK_COLORS[x.b.key]}"></i></div>${dense ? '' : x.note}</div>`).join('')}</aside>`;
   // Athlete cards (option C)
   const cards = ATH().map(m => {
     const dk = bd.decks[m], mine = ev.log.filter(e => e.m === m), myPts = mine.reduce((s, e) => s + pts[e.b], 0);
