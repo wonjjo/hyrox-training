@@ -409,6 +409,7 @@
   .cfgsum b { font-size: 30px; color: var(--text-primary); }
   .chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 8px; margin-top: 18px; }
   .setup .chips { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  @media (max-width: 640px) { .setup .chips { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .chip { display: flex; justify-content: space-between; align-items: baseline; background: var(--surface-1); border-radius: 9px; padding: 9px 12px; font-size: 14px; color: var(--text-secondary); }
   .chip span { display: flex; flex-direction: column; gap: 2px; color: var(--text-primary); }
   .chip small { font-size: 12px; color: var(--text-muted); }
@@ -1542,6 +1543,15 @@ const BD_EQUIP_ITEMS = [
   { id: 'lunge', label: 'Sandbag', short: 'bag', keys: ['lunge'] },
 ];
 /** The equipment for this event's division (events from before divisions were saved count as Open). */
+/** Setup: the equipment limits for a division, as chips (read-only; they come from BD_EQUIP_BY_DIV). */
+function bdEquipSetupHTML(div) {
+  const dv = div === 'Pro' ? 'Pro' : 'Open', L = BD_EQUIP_BY_DIV[dv];
+  const what = { sled: ['Sled Push & Pull', 'sled, shared'], ski: ['SkiErg', 'machines'], row: ['RowErg', 'machines'], wall: ['Wall Balls', 'targets'], farmer: ['Farmers Carry', 'sets of handles'], lunge: ['Sandbag Lunges', 'sandbags'] };
+  const free = BLOCKS.filter(b => !BD_EQUIP_ITEMS.some(q => q.keys.includes(b.key) && L[q.id])).map(b => b.name);
+  return `<div class="lab" style="margin-top:18px">Equipment · ${dv}</div>
+    <div class="chips" style="margin-top:8px">${BD_EQUIP_ITEMS.filter(q => L[q.id]).map(q => `<div class="chip"><span>${(what[q.id] || [q.label])[0]}<small>${(what[q.id] || [, ''])[1]}</small></span><b>${L[q.id]}</b></div>`).join('')}</div>
+    <p class="note">${free.length ? `${free.join(' and ')}: no limit. ` : ''}Follows the division above (Pro has fewer farmers handles and sandbags).</p>`;
+}
 const bdEquip = () => { const L = BD_EQUIP_BY_DIV[DIVISION === 'Pro' ? 'Pro' : 'Open']; return BD_EQUIP_ITEMS.filter(q => L[q.id]).map(q => ({ ...q, n: L[q.id] })); };
 const bdEquipOf = k => bdEquip().find(q => q.keys.includes(k)) || null;
 const isBlind = () => !!(ev.start ? ev.cfg && ev.cfg.mode === 'blind' : settings.mode === 'blind');
@@ -1679,6 +1689,7 @@ function renderBdSetup(d, locked) {
           : '<p class="note">This is the deal that will be used. The lists stay hidden; only each athlete\'s share is shown. Changing athletes or Hyrox deals again automatically; after changing block times, tap Re-deal.</p><div class="dealbtns"><button class="btn ghost" data-act="bdRedeal">↻ Re-deal</button><button class="btn ghost" data-act="bdPeek">View the deal…</button></div>'}</div>
       </div>
     </div>
+    ${bdEquipSetupHTML(d.division)}
     <details class="bdwdet" id="bdwdet" ${draft.bdOpen ? 'open' : ''}>
       <summary><span class="lab" style="margin:0">Block times &amp; weights</span><span class="sub2">${custom ? '<b class="adjt">adjusted</b> · ' : ''}${src}</span></summary>
       <div class="bdwbody">
