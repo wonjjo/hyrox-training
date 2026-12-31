@@ -1634,7 +1634,6 @@ const bdLoad = (deck, pts) => deck.reduce((s, k) => s + pts[k], 0);
 function bdDraftInit() {
   if (draft.mode === undefined) draft.mode = settings.mode === 'blind' ? 'blind' : 'classic';
   if (draft.bdPasses === undefined) draft.bdPasses = settings.bdPasses || 'unl';
-  if (draft.bdPull === undefined) draft.bdPull = settings.bdPull || 'any';
   if (draft.bdTimes === undefined) draft.bdTimes = settings.bdTimes || null; // only the blocks the team changed
   if (draft.bdDeal === undefined) draft.bdDeal = settings.bdDeal || null;
 }
@@ -1667,9 +1666,7 @@ function renderBdSetup(d, locked) {
         <label class="sel"><span>Passes per athlete</span><select data-cfg="bdPasses" ${locked ? 'disabled' : ''}>
           ${BD_PASS_OPTS.map(([v, l]) => `<option value="${v}" ${draft.bdPasses === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <p class="note">A pass puts the block back into the athlete's own hidden list at a random later spot and draws the next one.</p>
-        <label class="sel" style="margin-top:12px"><span>Sled Pull</span><select data-cfg="bdPull" ${locked ? 'disabled' : ''}>
-          <option value="any" ${draft.bdPull !== 'after' ? 'selected' : ''}>Any time</option><option value="after" ${draft.bdPull === 'after' ? 'selected' : ''}>After all Sled Push (one sled)</option></select></label>
-        <p class="note">After all Sled Push: while any Sled Push is left in anyone's deck, a Sled Pull that comes up is passed automatically, to a random later spot. A card whose equipment is all in use is passed the same way. Neither uses one of the athlete's passes.</p>
+        <p class="note">${BD_SHARED_SLED ? 'One sled is shared by push and pull: a Sled Pull that comes up while any Sled Push is still hidden is swapped for one of those pushes (from the athlete\'s own list first), so every push is done before the pulls. ' : ''}A card whose equipment is all in use is passed automatically, without using one of the athlete's passes.</p>
       </div>
       <div>
         <div class="lab">Deal check · share of the work per athlete (aim ${fmtNum(share, 1)}%)</div>
@@ -1717,20 +1714,37 @@ function bdStartState(start) {
   const pts = d ? d.pts : bdTimes().t;
   const decks = d ? d.decks.map(x => x.slice()) : bdDeal(N, HYROX, pts);
   settings.bdDeal = null; save(KEY_SETTINGS, settings); // a deal is used once; the next event gets a fresh one
-  const st = { pts, passes: settings.bdPasses || 'unl', pullAfter: settings.bdPull === 'after', decks, dealt: decks.map(x => x.slice()), used: Array(N).fill(0), acts: [], drawn: Array(N).fill(start), hist: [], redo: [] };
+  const st = { pts, passes: settings.bdPasses || 'unl', decks, dealt: decks.map(x => x.slice()), used: Array(N).fill(0), acts: [], drawn: Array(N).fill(start), hist: [], redo: [] };
   bdAutoPass(st); // athletes in order: the first ones get the equipment
   return st;
 }
 /** Automatic pass, whenever a card is revealed (at Start, after Done, Pass or Claim): if the card can't be done now it goes back to a
  *  random later spot in that athlete's deck, without using one of their passes, until one that can be done comes up.
- *  A card can't be done now when (a) all of its equipment is taken by teammates' current cards (they were there first), or
- *  (b) it's a Sled Pull while Sled Push is left anywhere and the "Sled Pull after all Sled Push" option is on.
+ *  A card can't be done now when all of its equipment is taken by teammates' current cards (they were there first).
  *  If every card left in the deck is blocked, the card stays and its badge says what it's waiting for. */
-const bdPushesLeft = bd => bd.decks.reduce((t, d) => t + d.filter(b => b === 'push').length, 0);
+/** One sled shared by push and pull (from the equipment list): then all Sled Push is done before any Sled Pull. */
+const BD_SHARED_SLED = BD_EQUIP_ITEMS.some(q => q.keys.includes('push') && q.keys.includes('pull'));
+/** Shared sled: a Sled Pull just revealed while any Sled Push is still hidden (not yet drawn, in any list) is swapped for one of those
+ *  pushes: from the athlete's own hidden list if there is one (their share is unchanged), otherwise from the teammate with the most
+ *  hidden pushes (that pull takes the push's place there). The deal as dealt is kept; the log records what was done. */
+function bdSledFix(bd, ms, now) {
+  if (!BD_SHARED_SLED) return;
+  ms.forEach(m => {
+    const dk = bd.decks[m]; if (dk[0] !== 'pull') return;
+    let f = m, j = dk.indexOf('push', 1);
+    if (j < 0) {
+      const hid = d => d.slice(1).filter(k => k === 'push').length;
+      f = bd.decks.map((_, o) => o).filter(o => o !== m && hid(bd.decks[o])).sort((a, b) => hid(bd.decks[b]) - hid(bd.decks[a]) || a - b)[0];
+      if (f == null) return; // no hidden push left: the pull stands
+      j = bd.decks[f].indexOf('push', 1);
+    }
+    bd.decks[f][j] = 'pull'; dk[0] = 'push';
+    (bd.acts || (bd.acts = [])).push({ t: now, m, type: 'sled', b: 'push', ...(f !== m ? { from: f } : {}) });
+  });
+}
 /** Can athlete m start card k now, as a newcomer (behind everyone already on that equipment)? others: whose current cards count
  *  (default: all teammates). */
 function bdBlocked(bd, m, k, others) {
-  if (k === 'pull' && bd.pullAfter && bdPushesLeft(bd)) return true;
   const q = bdEquipOf(k); if (!q) return false;
   const who = others || bd.decks.map((_, o) => o).filter(o => o !== m);
   return who.filter(o => bd.decks[o].length && q.keys.includes(bd.decks[o][0])).length >= q.n;
@@ -1738,7 +1752,6 @@ function bdBlocked(bd, m, k, others) {
 /** Is athlete m waiting on their current card? (queue for each piece of equipment in order of reveal time, then athlete order) */
 function bdWaiting(bd, m) {
   const k = bd.decks[m][0]; if (k == null) return false;
-  if (k === 'pull' && bd.pullAfter && bdPushesLeft(bd)) return true;
   const q = bdEquipOf(k); if (!q) return false;
   const users = bd.decks.map((_, o) => o).filter(o => bd.decks[o].length && q.keys.includes(bd.decks[o][0])).sort((a, b) => bd.drawn[a] - bd.drawn[b] || a - b);
   return users.indexOf(m) >= q.n;
@@ -1748,13 +1761,14 @@ const bdCycle = (dk, ok) => { for (let g = 0; g < 60 && dk.length > 1 && !ok(dk[
  *  athletes get the equipment. After a tap, athletes left waiting are checked again: if another of their cards can be started now,
  *  they switch to it (its time counts from now). Returns those who switched. */
 function bdAutoPass(bd = ev.bd, ms, now = Date.now()) {
-  if (!ms) { const list = bd.decks.map((_, m) => m); list.forEach((m, idx) => bdCycle(bd.decks[m], k => !bdBlocked(bd, m, k, list.slice(0, idx)))); return []; }
+  if (!ms) { const list = bd.decks.map((_, m) => m); list.forEach((m, idx) => bdCycle(bd.decks[m], k => !bdBlocked(bd, m, k, list.slice(0, idx)))); bdSledFix(bd, list, now); return []; }
   ms.forEach(m => bdCycle(bd.decks[m], k => !bdBlocked(bd, m, k)));
+  bdSledFix(bd, ms, now); // push and pull use the same sled, so the swap doesn't change who can start
   const moved = [];
   bd.decks.forEach((dk, w) => {
     if (ms.includes(w) || dk.length < 2 || !bdWaiting(bd, w)) return;
     const was = dk[0]; bdCycle(dk, k => !bdBlocked(bd, w, k));
-    if (dk[0] !== was) { bd.drawn[w] = now; (bd.acts || []).push({ t: now, m: w, type: 'switch', b: dk[0] }); moved.push(w); }
+    if (dk[0] !== was) { bd.drawn[w] = now; bdSledFix(bd, [w], now); (bd.acts || []).push({ t: now, m: w, type: 'switch', b: dk[0] }); moved.push(w); }
   });
   return moved;
 }
@@ -1787,7 +1801,7 @@ function bdClaim(m, f) {
   const before = bdSnap(), now = Date.now();
   const pick = [...src.keys()].slice(1), ok = pick.filter(i => !bdBlocked(ev.bd, m, src[i])); // never their current card; one they can do now, if there is one
   const from = (ok.length ? ok : pick), b = src.splice(from[Math.floor(Math.random() * from.length)], 1)[0];
-  ev.bd.decks[m].unshift(b); ev.bd.drawn[m] = now; ev.bd.acts.push({ t: now, m, type: 'claim', b, from: f });
+  ev.bd.decks[m].unshift(b); ev.bd.drawn[m] = now; ev.bd.acts.push({ t: now, m, type: 'claim', b, from: f }); bdSledFix(ev.bd, [m], now);
   bdCommit(before); render(); bdFlash(m, `From ${names[f]}`);
 }
 /** Athletes whose deck differs between two snapshots (to show whose card Undo/Redo changed). */
@@ -1891,8 +1905,6 @@ function renderBlind() {
       if (s.hold.includes(m)) badge = q.n === 1 ? `${q.label} · ${esc(names[m])}` : `${q.label} ${q.n - s.hold.length} of ${q.n} free`;
       else { busy = true; badge = q.n === 1 ? `${q.label} in use · ${esc(names[s.hold[0]])}` : `${q.label} 0 of ${q.n} free`; }
     }
-    const pullWait = k === 'pull' && ev.bd.pullAfter && bdPushesLeft(ev.bd);
-    if (pullWait) { const n = bdPushesLeft(ev.bd); badge = `Sled Push first · ${n} left`; busy = true; }
     const canPass = dk.length > 1 && pl > 0;
     const lr = lastOf(m);
     return `<div class="bdcard" data-m="${m}" style="--col:${MEMBER_COLORS[m]}">${head}
@@ -1927,7 +1939,7 @@ function bdRevealHTML(D) {
   const pts = bd.pts || bdPoints(BD_START, D.H), total = bdTotal(pts, D.H);
   const rows = Array.from({ length: D.N }, (_, m) => {
     const mine = D.log.filter(e => e.m === m), acts = (bd.acts || []).filter(a => a.m === m);
-    const passes = acts.filter(a => a.type === 'pass'), claims = acts.filter(a => a.type === 'claim').map(c => ({ ...c }));
+    const passes = acts.filter(a => a.type === 'pass'), sleds = acts.filter(a => a.type === 'sled'), claims = acts.filter(a => a.type === 'claim').map(c => ({ ...c }));
     // Mark each done block that was claimed (the first done block of that type after the claim)
     const marks = mine.map(e => ({ e, claim: claims.find(c => c.b === e.b && c.t <= e.t && !c._used && (c._used = true)) }));
     const pDone = mine.reduce((s, e) => s + pts[e.b], 0);
@@ -1935,7 +1947,8 @@ function bdRevealHTML(D) {
       <td class="num">${passes.length}</td><td class="num">${claims.length}</td>
       <td><div class="bdseq">${marks.map(({ e, claim }) => `<span style="background:${BLOCK_COLORS[e.b]}" title="${BLOCK[e.b].name}${claim ? ` (claimed from ${esc(D.names[claim.from])})` : ''}">${BD_SHORT[e.b]}${claim ? ' ⇠' : ''}</span>`).join('')}</div>
       ${passes.length ? `<div class="sub2" style="margin-top:4px">Passed: ${passes.map(p => `${BD_SHORT[p.b]} at ${fmt(p.t - D.start)}`).join(' · ')}</div>` : ''}
-      ${claims.length ? `<div class="sub2">Claimed: ${claims.map(c => `${BD_SHORT[c.b]} from ${esc(D.names[c.from])}`).join(' · ')}</div>` : ''}</td></tr>`;
+      ${claims.length ? `<div class="sub2">Claimed: ${claims.map(c => `${BD_SHORT[c.b]} from ${esc(D.names[c.from])}`).join(' · ')}</div>` : ''}
+      ${sleds.length ? `<div class="sub2">Sled Pull swapped for a Push: ${sleds.map(a => a.from != null ? `from ${esc(D.names[a.from])}` : 'own list').join(' · ')}</div>` : ''}</td></tr>`;
   }).join('');
   return `<section class="card"><h2>Hyrox Shuffle · the deal revealed</h2>
     <p class="hint">Each athlete's blocks in the order they did them (⇠ = claimed from a teammate). ${bdIsTime(pts) ? 'Block times used for the deal' : 'Work points used for the deal'}: ${BLOCKS.map(b => `${BD_SHORT[b.key]} ${bdIsTime(pts) ? fmt(pts[b.key]) : pts[b.key].toFixed(1)}`).join(' · ')}. Shares are of the total estimated work. Passes allowed: ${bd.passes === 'unl' ? 'unlimited' : bd.passes}.</p>
@@ -4475,7 +4488,7 @@ $app.addEventListener('click', e => {
       const vals = draft.names.map((v, i) => (v || '').trim() || `Athlete ${i + 1}`);
       if (new Set(vals.slice(0, n).map(v => v.toLowerCase())).size < n) { toast('Each athlete needs a different name', true); return; }
       settings = ev.start ? { ...settings, names: vals } : { ...settings, athletes: draft.athletes, hyrox: draft.hyrox, division: draft.division, names: vals,
-        mode: draft.mode, bdPasses: draft.bdPasses, bdPull: draft.bdPull, bdTimes: draft.bdTimes, bdDeal: draft.mode === 'blind' ? draft.bdDeal : settings.bdDeal };
+        mode: draft.mode, bdPasses: draft.bdPasses, bdTimes: draft.bdTimes, bdDeal: draft.mode === 'blind' ? draft.bdDeal : settings.bdDeal };
       names = settings.names; save(KEY_SETTINGS, settings);
       applyConfig(); draft = null;
       view = setupReturn(); render(); break;
@@ -4498,7 +4511,7 @@ $app.addEventListener('change', e => {
   const sel = e.target.closest('select[data-cfg]');
   if (!sel || !draft) return;
   captureDraftNames();
-  draft[sel.dataset.cfg] = ['division', 'bdPasses', 'bdPull'].includes(sel.dataset.cfg) ? sel.value : Number(sel.value);
+  draft[sel.dataset.cfg] = ['division', 'bdPasses'].includes(sel.dataset.cfg) ? sel.value : Number(sel.value);
   renderSetup();
 });
 
