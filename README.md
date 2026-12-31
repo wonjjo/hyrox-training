@@ -32,7 +32,7 @@ One Hyrox is **43 blocks**. Each block type scales with the Hyrox count:
 
 \* At odd half-Hyrox counts (0.5×, 1.5×, 2.5×, …), these three come to half a block, so each is **rounded up** to a whole block. The setup screen says when this happens.
 
-Equipment: 1 sled, 2 SkiErgs, 2 rowers, 2 wall ball targets. The app doesn't track equipment.
+Equipment is up to the athletes in Scramble; the app doesn't track it (Shuffle does, see below).
 
 ## How the app works
 
@@ -108,7 +108,7 @@ The team does the same blocks as in Scramble, but they are **dealt to the athlet
 
 **Board:**
 - **Header:** Home, the title (athletes · Hyrox · blocks), the team clock, Undo / Redo, •••. Home is the same size as Undo / Redo. Before the start, **Start** sits in the center of the header; once started, the **clock** takes its place: the same size and font as Scramble's, centered (in portrait, Start and then the clock get their own centered row under the header). The header keeps the same height before and after the start. Team progress is shown in the station column, not the header.
-- **Station column (left):** Run, Ski, Push, Pull, BBJ, Row, Carry, Lunge, WB, each with team done/total, a progress bar and ✓ when complete. Equipment notes ("1 of 2 in use", "sled in use · DavidB", "waiting · Mxue", amber when full). With 6 or more athletes it shows counts only. In portrait it becomes chips across the top.
+- **Station column (left):** RUN, SKI, PUSH, PULL, BBJ, ROW, FARM, LUNGE, WB (the Sim strip labels), each with team done/total, a progress bar and ✓ when complete. Equipment notes ("1 of 2 in use", "sled in use · DavidB", "waiting · Mxue", amber when full). With 6 or more athletes it shows counts only. In portrait it becomes chips across the top.
 - **Athlete cards:** 2×2 for 2–4 athletes (with 2 or 3 the cards keep the 4-athlete size rather than stretching tall; any empty spot in the grid shows a dashed outline, like Sim's empty columns, so the screen stays balanced), 3×2 for 5–6, 4×2 for 7–8 (2 columns in portrait, at least 2 rows). Each shows:
   - name, x of n blocks, % of their own work done and passes left;
   - the current block in a panel tinted with the station color, with an equipment badge;
@@ -119,7 +119,7 @@ The team does the same blocks as in Scramble, but they are **dealt to the athlet
 - **Done** logs the block and reveals the next card. The card timer holds the finished split in green (✓ 3:13) for about 2 seconds, then fades into the new card's running time; nothing covers the card. Pass, Claim, Undo and Redo show a short note there the same way.
 - **Pass** puts the current block back into the athlete's own hidden list at a random later spot and draws the next one. It's disabled on the last card or when no passes are left.
 - **Sled Pull** (setup, "The deal"): **Any time** (default) or **After all Sled Push (one sled)**. With the second, while any Sled Push is left in anyone's deck, a Sled Pull that comes up (at Start, after Done, after a Pass) is passed automatically to a random later spot in that athlete's deck, without using one of their passes; a Claim avoids handing over a Sled Pull too. If an athlete has only Sled Pulls left, the card stays, with the badge "Sled Push first · N left" (they can still tap Done if you decide to go ahead).
-- **Equipment** (1 sled shared by push and pull, 2 SkiErgs, 2 rowers, 2 wall ball targets): whoever drew a card needing it first holds it; later ones wait. When the equipment is taken, Pass turns amber and says why ("Pass · sled busy"). It updates on every tap. The app only knows taps, not where people stand.
+- **Equipment**, by the event's division. **Open:** 1 sled (shared by push and pull), 2 SkiErgs, 3 rowers, 2 wall ball targets, 2 sets of farmers handles, 2 sandbags. **Pro:** the same, but 1 set of farmers handles and 1 sandbag. Run and Burpee Broad Jumps have no limit. Whoever drew a card needing it first holds it; later ones wait. When the equipment is taken, Pass turns amber and says why ("Pass · sled busy", "Pass · bag busy"). It updates on every tap. The app only knows taps, not where people stand.
 - **All done:** a finished athlete's card shows **✓ All done** and, optionally, **Claim a hidden card** from any teammate with hidden cards (their hidden count and estimated time left are shown). A claim takes a random hidden card, never the one they're on, and it counts for the claimer.
 - **Undo / Redo** cover Done, Pass and Claim, board-wide; the changed card shows "Undone" or "Redone".
 - The team clock stops when every block is done, and the results open.

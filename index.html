@@ -1524,13 +1524,23 @@ const KEY_BDW = 'hyroxScramble.bdWeights.v1';
 const BD_PASS_OPTS = [['0', 'None'], ['1', '1'], ['3', '3'], ['5', '5'], ['unl', 'Unlimited']];
 const BD_SHORT = { run: 'Run', ski: 'Ski', push: 'Push', pull: 'Pull', bbj: 'BBJ', row: 'Row', farmer: 'Carry', lunge: 'Lunge', wall: 'WB' };
 const BD_AMT = { run: '1 km', ski: '250 m', push: '1 length · 12.5 m', pull: '1 length · 12.5 m', bbj: '1 length · 20 m', row: '250 m', farmer: '1 lap', lunge: '1 length · 20 m', wall: '20 reps' };
-const BD_EQUIP = [
-  { id: 'sled', label: 'Sled', keys: ['push', 'pull'], n: 1 },
-  { id: 'ski', label: 'SkiErg', keys: ['ski'], n: 2 },
-  { id: 'row', label: 'RowErg', keys: ['row'], n: 2 },
-  { id: 'wall', label: 'Wall ball target', keys: ['wall'], n: 2 },
+/** Shuffle equipment limits, by division (Pro has one set of the heavy farmers handles and lunge sandbag; Open has two).
+ *  Anything not listed (Run, Burpee Broad Jump) has no limit. */
+const BD_EQUIP_BY_DIV = {
+  Open: { sled: 1, ski: 2, row: 3, wall: 2, farmer: 2, lunge: 2 },
+  Pro:  { sled: 1, ski: 2, row: 3, wall: 2, farmer: 1, lunge: 1 },
+};
+const BD_EQUIP_ITEMS = [
+  { id: 'sled', label: 'Sled', short: 'sled', keys: ['push', 'pull'] },
+  { id: 'ski', label: 'SkiErg', short: 'ski', keys: ['ski'] },
+  { id: 'row', label: 'RowErg', short: 'rower', keys: ['row'] },
+  { id: 'wall', label: 'Wall ball target', short: 'target', keys: ['wall'] },
+  { id: 'farmer', label: 'Farmers', short: 'farmers', keys: ['farmer'] },
+  { id: 'lunge', label: 'Sandbag', short: 'bag', keys: ['lunge'] },
 ];
-const bdEquipOf = k => BD_EQUIP.find(q => q.keys.includes(k)) || null;
+/** The equipment for this event's division (events from before divisions were saved count as Open). */
+const bdEquip = () => { const L = BD_EQUIP_BY_DIV[DIVISION === 'Pro' ? 'Pro' : 'Open']; return BD_EQUIP_ITEMS.filter(q => L[q.id]).map(q => ({ ...q, n: L[q.id] })); };
+const bdEquipOf = k => bdEquip().find(q => q.keys.includes(k)) || null;
 const isBlind = () => !!(ev.start ? ev.cfg && ev.cfg.mode === 'blind' : settings.mode === 'blind');
 const bdShuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const bdCounts = H => Object.fromEntries(BLOCKS.map(b => [b.key, blocksFor(b, H)]));
@@ -1783,7 +1793,7 @@ function bdTimerHTML(m, finCard) {
 /** Who holds each piece of equipment: athletes whose current card needs it, earliest draw first. */
 function bdEquipState() {
   const out = {};
-  BD_EQUIP.forEach(q => {
+  bdEquip().forEach(q => {
     const want = ATH().filter(m => ev.bd.decks[m].length && q.keys.includes(ev.bd.decks[m][0])).sort((a, b) => ev.bd.drawn[a] - ev.bd.drawn[b]);
     out[q.id] = { q, hold: want.slice(0, q.n), wait: want.slice(q.n) };
   });
@@ -1863,7 +1873,7 @@ function renderBlind() {
         <span class="sw" style="background:${BLOCK_COLORS[k]}"></span>
         <div class="bdpb"><span class="k">Now · ${dk.length === 1 ? 'last block!' : `block ${mine.length + 1}`}</span><div class="b">${BLOCK[k].name}</div><div class="a">${BD_AMT[k]}</div></div>
         <span class="pill ${busy ? 'busyp' : ''}">${badge}</span>${bdTimerHTML(m)}</div>
-      <div class="bbtns"><button class="pass ${busy && canPass && !pullWait ? 'hint' : ''}" data-act="bdPass" data-m="${m}" ${canPass ? '' : 'disabled'}>${!canPass ? (dk.length < 2 ? 'Pass · last card' : 'Pass · none left') : busy && !pullWait ? `Pass · ${q.label.toLowerCase()} busy` : 'Pass'}</button>
+      <div class="bbtns"><button class="pass ${busy && canPass && !pullWait ? 'hint' : ''}" data-act="bdPass" data-m="${m}" ${canPass ? '' : 'disabled'}>${!canPass ? (dk.length < 2 ? 'Pass · last card' : 'Pass · none left') : busy && !pullWait ? `Pass · ${q.short} busy` : 'Pass'}</button>
         <button class="done" data-act="bdDone" data-m="${m}" ${ev.end ? 'disabled' : ''}>Done ✓</button></div>
       <div class="foot"><span class="stack">${'<i></i>'.repeat(Math.min(5, dk.length - 1))}</span><span class="hid">${dk.length - 1} hidden</span>${dense || !lr ? '' : `<span class="last">last: ${BLOCK[lr.b].name} in <b>${fmt(lr.split)}</b></span>`}</div></div>`;
   }).join('');
