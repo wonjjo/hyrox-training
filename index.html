@@ -346,6 +346,7 @@
   .bdcard .bdpb .a { font-size: 19px; font-weight: 700; color: var(--text-secondary); margin-top: 3px; }
   .bdcard .pill { position: absolute; right: 12px; top: 10px; font-size: 12px; font-weight: 800; border-radius: 999px; padding: 3px 10px; background: rgba(0, 0, 0, 0.25); color: var(--text-secondary); white-space: nowrap; }
   .bdcard .pill.busyp { background: #191919; color: #f6c25b; }
+  .bdcard .allw { margin-top: 4px; font-size: 13px; font-weight: 700; color: #f6c25b; }
   .bdcard .bbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; flex: none; }
   .bdcard .bbtns button { height: 64px; border-radius: 12px; font-size: 21px; font-weight: 800; }
   .bdcard .pass { background: var(--surface-2); color: var(--text-primary); }
@@ -383,6 +384,7 @@
   .bdboard.dense .bdpb .b { font-size: 28px; }
   .bdboard.dense .bdct { font-size: 18px; bottom: 7px; right: 10px; }
   .bdboard.dense .bdpb .a { font-size: 16px; }
+  .bdboard.dense .allw { font-size: 12px; margin-top: 2px; }
   .bdboard.dense .ch .nm { font-size: 19px; }
   .bdboard.dense .bbtns button { height: 54px; font-size: 18px; }
   .bdboard.dense .panel { padding-top: 34px; gap: 12px; }
@@ -823,6 +825,7 @@
     .bdboard.port .bdcard .bdpb .k { font-size: 10px; }
     .bdboard.port .bdcard .bdpb .b { font-size: 24px; }
     .bdboard.port .bdcard .bdpb .a { font-size: 14px; margin-top: 1px; }
+    .bdboard.port .bdcard .allw { font-size: 11px; margin-top: 1px; }
     .bdboard.port .bdcard .pill { top: 6px; right: 8px; font-size: 11px; padding: 2px 8px; }
     .bdboard.port .bdct { right: 9px; bottom: 5px; font-size: 15px; }
     .bdboard.port .bdcard .bbtns { margin-top: 6px; gap: 8px; }
@@ -1758,19 +1761,13 @@ function bdWaiting(bd, m) {
 }
 const bdCycle = (dk, ok) => { for (let g = 0; g < 60 && dk.length > 1 && !ok(dk[0]) && dk.some((b, i) => i > 0 && ok(b)); g++) { const b = dk.shift(); dk.splice(1 + Math.floor(Math.random() * dk.length), 0, b); } };
 /** ms: the athletes whose card was just revealed (checked as newcomers). At Start (no ms) everyone is settled in order, so earlier
- *  athletes get the equipment. After a tap, athletes left waiting are checked again: if another of their cards can be started now,
- *  they switch to it (its time counts from now). Returns those who switched. */
+ *  athletes get the equipment. Athletes already waiting are left on their card (no automatic switch when equipment frees up; the card
+ *  notes when all of their remaining cards are waiting for equipment). Returns [] (kept for old callers). */
 function bdAutoPass(bd = ev.bd, ms, now = Date.now()) {
   if (!ms) { const list = bd.decks.map((_, m) => m); list.forEach((m, idx) => bdCycle(bd.decks[m], k => !bdBlocked(bd, m, k, list.slice(0, idx)))); bdSledFix(bd, list, now); return []; }
   ms.forEach(m => bdCycle(bd.decks[m], k => !bdBlocked(bd, m, k)));
   bdSledFix(bd, ms, now); // push and pull use the same sled, so the swap doesn't change who can start
-  const moved = [];
-  bd.decks.forEach((dk, w) => {
-    if (ms.includes(w) || dk.length < 2 || !bdWaiting(bd, w)) return;
-    const was = dk[0]; bdCycle(dk, k => !bdBlocked(bd, w, k));
-    if (dk[0] !== was) { bd.drawn[w] = now; bdSledFix(bd, [w], now); (bd.acts || []).push({ t: now, m: w, type: 'switch', b: dk[0] }); moved.push(w); }
-  });
-  return moved;
+  return [];
 }
 const bdSnap = () => JSON.stringify({ decks: ev.bd.decks, log: ev.log, acts: ev.bd.acts, used: ev.bd.used, drawn: ev.bd.drawn, end: ev.end });
 function bdRestore(s) { const o = JSON.parse(s); Object.assign(ev.bd, { decks: o.decks, acts: o.acts, used: o.used, drawn: o.drawn }); ev.log = o.log; ev.end = o.end; }
@@ -1905,12 +1902,13 @@ function renderBlind() {
       if (s.hold.includes(m)) badge = q.n === 1 ? `${q.label} · ${esc(names[m])}` : `${q.label} ${q.n - s.hold.length} of ${q.n} free`;
       else { busy = true; badge = q.n === 1 ? `${q.label} in use · ${esc(names[s.hold[0]])}` : `${q.label} 0 of ${q.n} free`; }
     }
+    const allWait = busy && dk.length > 1 && dk.every(c => bdBlocked(ev.bd, m, c)); // every card left needs equipment that's in use
     const canPass = dk.length > 1 && pl > 0;
     const lr = lastOf(m);
     return `<div class="bdcard" data-m="${m}" style="--col:${MEMBER_COLORS[m]}">${head}
       <div class="panel" style="background:${bdMix(BLOCK_COLORS[k], 0.22)};box-shadow:inset 0 0 0 1.5px ${bdMix(BLOCK_COLORS[k], 0.6)}">
         <span class="sw" style="background:${BLOCK_COLORS[k]}"></span>
-        <div class="bdpb"><span class="k">Now · ${dk.length === 1 ? 'last block!' : `block ${mine.length + 1}`}</span><div class="b">${BLOCK[k].name}</div><div class="a">${BD_AMT[k]}</div></div>
+        <div class="bdpb"><span class="k">Now · ${dk.length === 1 ? 'last block!' : `block ${mine.length + 1}`}</span><div class="b">${BLOCK[k].name}</div><div class="a">${BD_AMT[k]}</div>${allWait ? `<div class="allw">All ${dk.length} remaining cards are waiting for equipment</div>` : ''}</div>
         <span class="pill ${busy ? 'busyp' : ''}">${badge}</span>${bdTimerHTML(m)}</div>
       <div class="bbtns"><button class="pass" data-act="bdPass" data-m="${m}" ${canPass ? '' : 'disabled'}>${!canPass ? (dk.length < 2 ? 'Pass · last card' : 'Pass · none left') : 'Pass'}</button>
         <button class="done" data-act="bdDone" data-m="${m}" ${ev.end ? 'disabled' : ''}>Done ✓</button></div>
