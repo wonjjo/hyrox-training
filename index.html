@@ -1140,9 +1140,19 @@ function enrichedFor(D) {
 function enriched() { return enrichedFor(currentData()); }
 
 /* ================= Normalized metrics (compare events with different team sizes) ================= */
+/** The Hyrox of work in an event's setup, counting blocks rounded up at odd half-Hyrox counts (1.5× = 66 blocks, not 64.5).
+ *  Weighted by the fixed starting block times (BD_START), so it doesn't shift as records change: 1.5× ≈ 1.52, 2.5× ≈ 2.51, 0.5× ≈ 0.54. */
+function hyroxFull(D) {
+  const BD_W1 = BLOCKS.reduce((s, b) => s + b.perHyrox * BD_START[b.key], 0); // weight of one Hyrox
+  const n = BLOCKS.reduce((s, b) => s + blocksFor(b, D.H), 0);
+  if (n !== D.TOTAL) return D.H; // a setup that doesn't match today's rounding: as set
+  return BLOCKS.reduce((s, b) => s + blocksFor(b, D.H) * BD_START[b.key], 0) / BD_W1;
+}
+/** The stations rounded up in this setup (none at whole Hyrox counts). */
+const roundedUp = D => BLOCKS.filter(b => blocksFor(b, D.H) > b.perHyrox * D.H + 1e-9);
 function metricsFor(D, E) {
   const teamTime = (D.end || E[E.length - 1].t) - D.start;
-  const hyroxDone = D.H * (E.length / D.TOTAL);            // Hyrox completed (all of it when finished)
+  const hyroxDone = hyroxFull(D) * (E.length / D.TOTAL);   // Hyrox completed (all of it, rounded-up blocks included, when finished)
   const runs = E.filter(r => r.b === 'run'), stations = E.filter(r => r.b !== 'run');
   const avg = l => l.length ? l.reduce((s, r) => s + r.split, 0) / l.length : null;
   const lastByM = Array.from({ length: D.N }, (_, i) => { const l = E.filter(r => r.m === i); return l.length ? l[l.length - 1].elapsed : 0; });
@@ -1785,6 +1795,14 @@ function bdRestore(s) { const o = JSON.parse(s); Object.assign(ev.bd, { decks: o
 function bdCommit(before) { ev.bd.hist.push(before); ev.bd.redo = []; if (ev.bd.hist.length > 300) ev.bd.hist.shift(); save(KEY_EVENT, ev); }
 const bdPassLeft = (m, bd = ev.bd) => (bd.passes === 'unl' ? Infinity : Number(bd.passes) - bd.used[m]);
 
+/** A Done less than BD_QUICK after the card came up (usually a double tap) asks first, so a short block isn't logged by accident. */
+const BD_QUICK = 10000;
+function bdDoneTap(m) {
+  if (!ev || !ev.bd || ev.end) return;
+  const up = Date.now() - ev.bd.drawn[m], k = ev.bd.decks[m][0];
+  if (k == null || !(up < BD_QUICK)) return bdDone(m);
+  confirmModal('Done already?', `${esc(names[m] || `Athlete ${m + 1}`)}'s <b>${BLOCK[k].name}</b> came up only <b>${fmt(up)}</b> ago. Log it as done?`, `Log ${BD_SHORT[k]} done`, () => bdDone(m));
+}
 function bdDone(m) {
   if (!ev.start || ev.end || !ev.bd.decks[m].length) return;
   const before = bdSnap(), now = Date.now(), b = ev.bd.decks[m].shift();
@@ -2056,7 +2074,7 @@ function renderReport(D, opts = {}) {
     <div class="tiles">
       ${tile(finished ? 'Team time' : 'Time to last block', fmt(M.teamTime), `${E.length}/${D.TOTAL} blocks`, 'hero')}
       ${tile(`Time per Hyrox ${proj}`, fmt(M.perHyrox), finished ? `team time ÷ ${hx} Hyrox` : `based on ${basis}`)}
-      ${tile(`Solo-equivalent Hyrox ${proj}`, fmt(M.soloEq), finished ? 'athlete-time per Hyrox' : `based on ${basis}`)}
+      ${tile(`Solo-equivalent Hyrox ${proj}`, fmt(M.soloEq), finished ? (roundedUp(D).length ? `athlete-time per Hyrox · ÷ ${fmtNum(M.hyroxDone)} Hyrox (${roundedUp(D).length} stations rounded up)` : 'athlete-time per Hyrox') : `based on ${basis}`)}
       ${tile(`Utilization ${proj}`, `${Math.round(M.utilization * 100)}%`, finished ? 'of athlete-time used before finishing' : `so far, based on ${basis}`)}
     </div>
     ${finished ? '' : `<p class="note" style="margin:-12px 0 22px !important">${proj} The event isn't finished. Per-Hyrox numbers are projected from ${basis} and the time so far, treating every block as equal work. They become final when the last block is logged.</p>`}
@@ -2077,7 +2095,7 @@ function renderReport(D, opts = {}) {
         <ul>
           <li><b>Split</b>: time from an athlete's previous tap (any row) to this one, so it includes moving and resting.${batched ? ` ${batched} blocks here were logged together (taps under ${BATCH_MS / 1000} s apart), so their combined time is split evenly.` : ''}</li>
           <li><b>Time per Hyrox</b>: team time ÷ Hyrox completed.</li>
-          <li><b>Solo-equivalent Hyrox</b>: team time × athletes ÷ Hyrox. The athlete-time each Hyrox cost, comparable to a solo race time. The best single number for comparing events with different setups.</li>
+          <li><b>Solo-equivalent Hyrox</b>: team time × athletes ÷ Hyrox. The athlete-time each Hyrox cost, comparable to a solo race time. The best single number for comparing events with different setups. At odd half-Hyrox counts some stations are rounded up to a whole block, so the Hyrox counted is the work actually done (1.5× ≈ 1.52), weighted by typical block times.</li>
           <li><b>Utilization</b>: the total of each athlete's last-finish time ÷ (athletes × team time). 100% means everyone finished together.</li>
           <li><b>Share</b> and <b>Hyrox equiv.</b> weigh each block by its typical time, the same weights as Shuffle's default deal (the median split of each block type in Event Data). So a run counts for more than a Farmers Carry lap. Hyrox equiv. is that work ÷ the work in one Hyrox (${BLOCKS_PER_HYROX} blocks).</li>
           <li><b>Team pace</b> depends on team size, so compare it only between events with the same number of athletes.</li>
@@ -4507,7 +4525,7 @@ $app.addEventListener('click', e => {
     case 'bdReset': captureDraftNames(); draft.bdTimes = null; renderSetup(); break;
     case 'bdRedeal': captureDraftNames(); draft.bdDeal = null; renderSetup(); break;
     case 'bdPeek': bdPeek(); break;
-    case 'bdDone': bdDone(+b.dataset.m); break;
+    case 'bdDone': bdDoneTap(+b.dataset.m); break;
     case 'bdPass': bdPass(+b.dataset.m); break;
     case 'bdClaim': bdClaim(+b.dataset.m, +b.dataset.f); break;
   }
