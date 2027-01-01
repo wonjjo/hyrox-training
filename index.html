@@ -977,10 +977,10 @@ var N, HYROX, TOTAL, DIVISION, BLK, RMODES;
 const SCR_STD = { run: 1000, ski: 25, push: 25, pull: 25, bbj: 25, row: 25, farmer: 20, lunge: 20, wall: 20 };
 const SCR_PCTS = { ski: [25, 50, 75, 100], push: [25, 50, 75, 100], pull: [25, 50, 75, 100], bbj: [25, 50, 75, 100], row: [25, 50, 75, 100],
   farmer: [20, 40, 60, 80, 100], lunge: [20, 40, 60, 80, 100], wall: [20, 25, 50, 75, 100] };
-const SCR_PRESETS = { p05: { label: '0.5x Hyrox', st: 0.5, run: 0.5, sub: '4 km runs, half of every station' },
-  p1: { label: '1x Hyrox', st: 1, run: 1, sub: '8 km runs, every station' },
-  p05r: { label: '0.5x Hyrox, 0.25x Runs', st: 0.5, run: 0.25, sub: '2 km runs, half of every station' },
-  p1r: { label: '1x Hyrox, 0.5x Runs', st: 1, run: 0.5, sub: '4 km runs, every station' } };
+const SCR_PRESETS = { p05: { label: '0.5x Hyrox', st: 0.5, run: 0.5, sub: '4 km running<br>half of every station' },
+  p1: { label: '1x Hyrox', st: 1, run: 1, sub: '8 km running<br>every station' },
+  p05r: { label: '0.5x Hyrox, 0.25x Runs', st: 0.5, run: 0.25, sub: '2 km running<br>half of every station' },
+  p1r: { label: '1x Hyrox, 0.5x Runs', st: 1, run: 0.5, sub: '4 km running<br>every station' } };
 const stdBlocks = H => Object.fromEntries(BLOCKS.map(b => [b.key, { n: blocksFor(b, H), a: SCR_STD[b.key] }]));
 const scrPresetBlocks = (pk, n) => { const P = SCR_PRESETS[pk]; return Object.fromEntries(BLOCKS.map(b => [b.key, { n: blocksFor(b, (b.key === 'run' ? P.run : P.st) * n), a: SCR_STD[b.key] }])); };
 /** A config's block plan (its own, or the standard blocks for its Hyrox). */
