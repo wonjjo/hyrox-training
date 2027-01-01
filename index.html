@@ -154,7 +154,11 @@
   @media (max-width: 700px) { .radarwrap { grid-template-columns: 1fr; } .rdlegend { flex-direction: row; flex-wrap: wrap; } .rdchip { flex: 1 1 40%; } }
   .uplist { margin: 6px 0 14px; padding-left: 20px; font-size: 14px; color: var(--text-secondary); max-height: 40vh; overflow: auto; }
   .uplist li { margin: 3px 0; word-break: break-all; }
-  .mbwrap { position: relative; display: inline-flex; flex: none; }
+  .mbwrap { position: relative; display: inline-flex; align-items: stretch; flex: none; }
+  .mbwrap .bsep { width: 1px; align-self: stretch; margin: 6px 10px; background: var(--surface-3); }
+  .battblk { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 52px; padding: 0 4px; color: #f6c25b; line-height: 1; }
+  .battblk svg { width: 30px; height: 15px; } .battblk b { font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .battblk.crit { color: #ff8b8c; }
   .battchip.badge { position: absolute; top: -9px; right: -8px; z-index: 2; font-size: 12px; padding: 2px 7px; pointer-events: none; background: #2a2213; }
   .battchip.badge.crit { background: #2f1516; }
   .battchip { align-self: center; white-space: nowrap; font-size: 15px; font-weight: 700; padding: 6px 10px; border-radius: 999px; color: #f6c25b; background: rgba(246, 194, 91, 0.14); box-shadow: inset 0 0 0 1px rgba(246, 194, 91, 0.45); font-variant-numeric: tabular-nums; }
@@ -2968,6 +2972,13 @@ function battChip(badge) {
   const pc = Math.round(batt.level * 100);
   return `<span class="battchip${badge ? ' badge' : ''}${pc <= 10 ? ' crit' : ''}" role="status" title="Battery ${pc}%, not charging${pc <= 10 ? ': plug in' : ''}">🔋 ${pc}%${pc <= 10 && !badge ? ' · plug in' : ''}</span>`;
 }
+/** Boards: a block right of the ••• button (a separator, a battery icon with the percent under it), only when it's low. */
+function battBlock() {
+  if (!batt || batt.charging || batt.level > 0.2) return '';
+  const pc = Math.round(batt.level * 100), crit = pc <= 10, w = Math.max(2, Math.round(16 * batt.level / 0.2 * 0.2 * 5) / 5);
+  return `<span class="bsep" aria-hidden="true"></span><span class="battblk${crit ? ' crit' : ''}" role="status" title="Battery ${pc}%, not charging${crit ? ': plug in' : ''}">
+    <svg viewBox="0 0 28 14" aria-hidden="true"><rect x="0.75" y="0.75" width="23.5" height="12.5" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="25" y="4.5" width="2.5" height="5" rx="1" fill="currentColor"/><rect x="3" y="3" width="${Math.max(1.5, Math.round(19 * batt.level * 10) / 10)}" height="8" rx="1" fill="currentColor"/></svg><b>${pc}%</b></span>`;
+}
 function battLine() {
   if (!batt) return '';
   const pc = Math.round(batt.level * 100), t = batt.dischargingTime, low = !batt.charging && pc <= 20;
@@ -2975,13 +2986,13 @@ function battLine() {
   return `<p class="battline${low ? (pc <= 10 ? ' crit' : ' low') : ''}">🔋 Battery ${pc}%${batt.charging ? ' · charging' : left}</p>`;
 }
 // Home: a chip in the header. Boards: a badge on the ••• button's corner, so it takes no room in a tight header.
-const battSlot = badge => `<span class="battslot"${badge ? ' data-badge="1"' : ''}>${battChip(badge)}</span>`;
-function battRefresh() { document.querySelectorAll('.battslot').forEach(e => { e.innerHTML = battChip(!!e.dataset.badge); }); } // no full redraw mid-workout
+const battSlot = mode => `<span class="battslot"${mode ? ` data-mode="${mode}"` : ''}>${mode === 'block' ? battBlock() : battChip(false)}</span>`;
+function battRefresh() { document.querySelectorAll('.battslot').forEach(e => { e.innerHTML = e.dataset.mode === 'block' ? battBlock() : battChip(false); }); } // no full redraw mid-workout
 if (navigator.getBattery) navigator.getBattery().then(b => {
   const read = () => { batt = { level: b.level, charging: b.charging, dischargingTime: b.dischargingTime }; battRefresh(); };
   ['levelchange', 'chargingchange', 'dischargingtimechange'].forEach(ev => b.addEventListener(ev, read)); read();
 }).catch(() => {});
-const upMenuBtn = attr => `<span class="mbwrap">${battSlot(true)}<button class="btn ghost menu-btn${upHasProblem() ? ' upbad' : ''}" ${attr} aria-label="Menu${upHasProblem() ? ' (upload problem)' : ''}">${upHasProblem() ? '<span class="upw">⚠</span>' : ''}•••</button></span>`;
+const upMenuBtn = attr => `<span class="mbwrap"><button class="btn ghost menu-btn${upHasProblem() ? ' upbad' : ''}" ${attr} aria-label="Menu${upHasProblem() ? ' (upload problem)' : ''}">${upHasProblem() ? '<span class="upw">⚠</span>' : ''}•••</button>${battSlot('block')}</span>`;
 /** One file: 'ok', 'conflict' (left alone), 'retry' (network) or 'stop' (token / repo problem). */
 async function upPut(it, c) {
   const api = `https://api.github.com/repos/${upRepo(c)}/contents/${RECORDS_DIR}${encodeURIComponent(it.name)}`, branch = c.branch || 'main', h = upHash(it.text);
