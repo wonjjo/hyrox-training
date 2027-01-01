@@ -627,7 +627,7 @@
   .tdbl { align-self: flex-start; font-size: 10.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; background: var(--surface-3); color: var(--text-primary); border-radius: 4px; padding: 1px 6px; }
   .tpair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .linkbtn { background: var(--surface-2); color: var(--text-primary); border-radius: 999px; padding: 7px 14px; font-size: 14px; font-weight: 600; margin: 4px 6px 0 0; }
-  .d4 .tclk { font-size: 47px; } .d4 .tnmrow { font-size: 17px; } .d4 .tct { font-size: 22px; } .d4 .tvol { font-size: 11px; } .d4 .tlab { font-size: 18px; } .d4 .tplan { font-size: 11.5px; }
+  .d4 .tclk { font-size: 47px; } .d4 .tnmrow { font-size: 17px; } .d4 .tct { font-size: 22px; } .d4 .tvol { font-size: 11px; } .d4 .tlab { font-size: 21px; } .d4 .tplan { font-size: 11.5px; }
   .d6 .tath { padding: 8px 9px; } .d6 .tclk { font-size: 33px; } .d6 .tnmrow { font-size: 15px; } .d6 .tplan { font-size: 10.5px; } .d6 .tnx { font-size: 11px; }
   .d6 .tcell { padding: 0 8px; } .d6 .tct { font-size: 20px; } .d6 .tct small { font-size: 13px; } .d6 .tvol { font-size: 10px; } .d6 .tlab { font-size: 16px; padding: 0 9px; }
   .d6 .tcell.off { font-size: 16px; } .d6 .tstartbtn { font-size: 17px; } .d6 .tcell.next::after { font-size: 8px; top: 3px; } .d6 .tfl { font-size: 20px; }
@@ -832,7 +832,8 @@
      (like Sim), filling the screen's height, instead of squeezing every column into the phone's width. */
   .row .bname .bshort, .tlab .bshort, .tlab .babbr { display: none; }
   .tboard.d4 .tlab .bfull, .tboard.d6 .tlab .bfull, .tboard.d6 .tlab .bshort { display: none !important; } .tboard.d4 .tlab .bshort { display: inline !important; } .tboard.d6 .tlab .babbr { display: inline; } /* 4–5 athletes: Ski, Push, Farmers …; 6: Shuffle's RUN, SKI, PUSH … in a narrower column */
-  .tboard.d6 .tlab { padding: 0 8px; font-size: 16px; }
+  .tboard.d6 .tlab { padding: 0 8px; font-size: 19px; }
+  @media (max-width: 700px) { .tboard.d4 .tlab { font-size: 18px; } }
   /* Phones in landscape (short screens): the same idea turned 90°. Every board keeps at least a phone-upright height and scrolls
      up and down, instead of squeezing nine station rows into ~390 px. A phone held upright is taller than this, so it still fits. */
   @media (max-height: 500px) { .event, .bdboard, .tpage { min-height: 620px; } .tlab { font-size: 17px; } }
