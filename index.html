@@ -86,7 +86,7 @@
   .rph { font-size: 18px; font-weight: 800; } .rpsub { font-size: 13px; color: var(--text-muted); margin-top: -4px; }
   .rpgrid { grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); }
   .rpgrid .ts2-opt { min-height: 96px; font-size: 18px; } .rpgrid .ic { width: 32px; height: 32px; }
-  .rpover .trcancel { margin-top: 2px; height: 46px; }
+  .rpover .trcancel { margin-top: 2px; height: 46px; } .rpover .rpok { height: 52px; font-size: 17px; }
   .trpick .ts2-opt { min-height: 88px; font-size: 21px; font-weight: 800; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
   .trpick .ts2-opt small { font-size: 14px; font-weight: 600; opacity: .8; }
   .trpick .ic { display: block; width: 40px; height: 40px; margin-bottom: 4px; } .trpick .ic svg { width: 100%; height: 100%; }
@@ -2108,7 +2108,8 @@ function bdDoneTap(m) {
   if (!ev || !ev.bd || ev.end) return;
   const up = Date.now() - ev.bd.drawn[m], k = ev.bd.decks[m][0];
   if (k == null || !(up < BD_QUICK)) return bdDone(m);
-  confirmModal('Done already?', `${esc(names[m] || `Athlete ${m + 1}`)}'s <b>${BLOCK[k].name}</b> came up only <b>${fmt(up)}</b> ago. Log it as done?`, `Log ${BD_SHORT[k]} done`, () => bdDone(m));
+  RP['shf:' + m] = { confirm: true, title: 'Done already?', body: `${esc(names[m] || `Athlete ${m + 1}`)}'s <b>${BLOCK[k].name}</b> came up only <b>${fmt(up)}</b> ago. Log it as done?`, okLabel: `Log ${BD_SHORT[k]} done`, ok: () => bdDone(m) };
+  render(); // shown over this athlete's card only
 }
 function bdDone(m, pick) {
   if (!ev.start || ev.end || !ev.bd.decks[m].length) return;
@@ -3760,10 +3761,12 @@ function tTap(id, b) {
     tSave(); tKeepAwake(); render();
     tFlash(id, b, fmt(now - prevT));
   };
-  if (b !== 'run') return log(null);
-  const ms = tModes(a.plan);
-  if (ms.length === 1) return log(ms[0]);
-  tRunPick(a, (P.done.run || 0) + 1, now - prevT, ms, log, 'sim:' + id); // which was it? (timed at the tap), over this athlete's column
+  const go = () => { if (b !== 'run') return log(null); const ms = tModes(a.plan); if (ms.length === 1) return log(ms[0]); tRunPick(a, (P.done.run || 0) + 1, now - prevT, ms, log); };
+  if (now - prevT < BD_QUICK) { // a second tap straight after the last one (usually a double tap): ask first
+    const lab = b === 'run' ? `Run ${(P.done.run || 0) + 1}` : BLOCK[b].name;
+    return confirmModal('Done already?', `${esc(a.name)}'s <b>${lab}</b> started only <b>${fmt(now - prevT)}</b> ago. Log it as done?`, `Log ${b === 'run' ? 'Run' : BLOCK[b].name} done`, go);
+  }
+  return go(); // Run with more than one mode: which was it? (timed at the tap), in the middle of the screen
 }
 /** After a Run tap with more than one run mode: which was it? The last one this athlete did is highlighted. Cancel logs nothing. */
 /* Run / Treadmill / Bike question anchored to one athlete (over their Shuffle card or their Sim column), so the rest of the board
@@ -3771,6 +3774,8 @@ function tTap(id, b) {
 const RP = {};
 function rpHTML(key) {
   const q = RP[key];
+  if (q.confirm) return `<div class="rpbox"><div class="rph">${q.title}</div><div class="rpsub" style="font-size:15px;margin:0">${q.body}</div>
+    <button class="btn rpok" data-rpk="${key}" data-rpok="1">${q.okLabel}</button><button class="btn ghost trcancel" data-rpk="${key}" data-rpx="1">Cancel</button></div>`;
   return `<div class="rpbox"><div class="rph">Run ${q.n} done: which was it?</div><div class="rpsub">${esc(q.name)} · ${fmt(q.split)} · timed at the tap</div>
     <div class="trpick rpgrid">${q.ms.map(m => `<button class="ts2-opt ${m.k === q.last ? 'on' : ''}" data-rpk="${key}" data-rm="${m.k}"><span class="ic">${T_RM_ICON[m.k]}</span>${m.label}<small>${tRmAmt(m.amt)}</small></button>`).join('')}</div>
     <button class="btn ghost trcancel" data-rpk="${key}" data-rpx="1">Cancel · not logged</button></div>`;
@@ -3791,6 +3796,7 @@ document.addEventListener('click', e => {
   const key = bt.dataset.rpk, q = RP[key]; if (!q) return;
   delete RP[key];
   if (bt.dataset.rpx) { render(); return; }
+  if (q.confirm) { render(); q.ok(); return; }
   q.done(q.ms.find(m => m.k === bt.dataset.rm));
 }, true);
 function tRunPick(a, n, split, ms, done, key) {
