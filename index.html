@@ -787,6 +787,7 @@
   .badge.dq { background: #eb6263; color: #191919; }
   .badge.adj { background: #338ced; color: #191919; }
   .cats { display: flex; gap: 8px; margin: 0 0 12px; flex-wrap: wrap; }
+  .exclrep { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 14px; }
   .reccats { margin: 0 0 14px; } .reccats .ts2-opt { min-width: 150px; } /* Event Data's event-type picker, in the add-athlete preset style */
   @media (max-width: 700px) { .reccats { display: grid; grid-template-columns: 1fr 1fr; } .reccats .ts2-opt { min-width: 0; } }
   .cat { background: var(--surface-1); color: var(--text-secondary); padding: 10px 18px; border-radius: 999px; font-size: 16px; font-weight: 700; border: 1px solid var(--surface-3); }
@@ -1302,7 +1303,10 @@ const analysisCache = new WeakMap();
 function analyze(D) {
   if (analysisCache.has(D) && D.source !== 'current') return analysisCache.get(D);
   const E = enrichedFor(D), dv = divKey(D.division); E.forEach(r => { r.div = dv; if (r.rm) r.b = 'rrun'; }); // treadmill / bike runs: not runs in any stat
-  const A = { D, E, M: E.length ? metricsFor(D, E) : null, finished: !!D.end && E.length >= D.TOTAL && statusOf(D) !== 'dq' };
+  // Splits scaled to the standard block (a 500 m run split ×2 = per 1 km; a 50% SkiErg block ÷2 = per 250 m), for comparing across events
+  const nf = k => (D.blocks && D.blocks[k] && SCR_STD[k] ? SCR_STD[k] / D.blocks[k].a : 1);
+  const NE = D.blocks && BLOCKS.some(b => nf(b.key) !== 1) ? E.map(r => ({ ...r, split: r.split * nf(r.b), act: r.split })) : E;
+  const A = { D, E, NE, M: E.length ? metricsFor(D, E) : null, finished: !!D.end && E.length >= D.TOTAL && statusOf(D) !== 'dq', rep: E.some(r => r.b === 'rrun') };
   analysisCache.set(D, A);
   return A;
 }
@@ -1802,7 +1806,7 @@ function bdDefaults(div) {
         const prev = seen.get(D.start); if (!prev || statusOf(prev.D) === 'dq') seen.set(D.start, a);
       });
       const by = { all: {}, Open: {}, Pro: {} }, evs = { all: 0, Open: 0, Pro: 0 };
-      seen.forEach(a => { const g = divKey(a.D.division); evs.all++; evs[g]++; a.E.forEach(r => { (by.all[r.b] = by.all[r.b] || []).push(r.split); (by[g][r.b] = by[g][r.b] || []).push(r.split); }); });
+      seen.forEach(a => { const g = divKey(a.D.division); evs.all++; evs[g]++; a.NE.forEach(r => { if (r.b === 'rrun') return; (by.all[r.b] = by.all[r.b] || []).push(r.split); (by[g][r.b] = by[g][r.b] || []).push(r.split); }); });
       const med = (g, k) => { const l = (by[g][k] || []).slice().sort((x, y) => x - y); if (l.length < BD_MIN_RESULTS) return null; const h = l.length >> 1; return l.length % 2 ? l[h] : (l[h - 1] + l[h]) / 2; };
       const out = { key };
       ['Open', 'Pro'].forEach(g => {
@@ -3233,6 +3237,7 @@ function evLabel(D, list) {
   return same.length > 1 ? `${base} ${evTime(D)}` : base;
 }
 /** Cross-event stats for one category of records: 'scramble' (default), 'timer' or 'doubles'. Categories never mix. */
+let recExclRep = !!load('hyroxTraining.exclRep.v1');
 function globalStats(cat = 'scramble') {
   const evs = allEvents().filter(D => (D.eventType || 'scramble') === cat).map(analyze);
   const fin = evs.filter(a => a.finished);
@@ -3242,15 +3247,17 @@ function globalStats(cat = 'scramble') {
     let P = ath.get(k);
     if (!P) { P = { key: k, name: nm, idx: ath.size, runs: [], stations: [], all: [], events: [] }; ath.set(k, P); }
     P.name = nm.trim();
-    const mine = a.E.filter(r => r.m === i);
+    const mine = a.E.filter(r => r.m === i), mineN = a.NE.filter(r => r.m === i); // NE: splits scaled to standard blocks
     const last = mine.length ? mine[mine.length - 1].elapsed : null;
     P.events.push({ a, i, list: mine, share: workOf(mine) / (workOf(a.E) / a.D.N), doneBefore: last == null ? null : a.M.teamTime - last });
-    mine.forEach(r => { const x = { ...r, a, key: k }; P.all.push(x); (r.b === 'run' ? P.runs : P.stations).push(x); });
+    mineN.forEach(r => { const x = { ...r, a, key: k, act: r.act ?? r.split }; P.all.push(x); if (r.b === 'run') P.runs.push(x); else if (r.b !== 'rrun') P.stations.push(x); });
   }));
   const athletes = [...ath.values()];
   athletes.forEach(P => { P.color = P.idx < MEMBER_COLORS.length ? MEMBER_COLORS[P.idx] : '#75736c'; });
-  const ranked = fin.slice().sort((x, y) => x.M.soloEq - y.M.soloEq);
-  return { evs, fin, athletes, ranked };
+  // "Exclude run replacements" (Event Data toggle): events with treadmill or bike runs leave the solo-equivalent rankings
+  const pool = recExclRep ? fin.filter(a => !a.rep) : fin;
+  const ranked = pool.slice().sort((x, y) => x.M.soloEq - y.M.soloEq);
+  return { evs, fin, athletes, ranked, nRep: fin.filter(a => a.rep).length };
 }
 const athByKey = (G, k) => G.athletes.find(P => P.key === k);
 const whoP = P => `<span class="who"><i style="background:${P.color}"></i>${esc(P.name)}</span>`;
@@ -3266,15 +3273,15 @@ function recordContext(D) {
   const stationRecords = [], pbs = [];
   if (earlier.length) {
     BLOCKS.forEach(b => {
-      const mine = stats(me.E.filter(r => r.b === b.key)).min;
-      const prev = stats(earlier.flatMap(a => a.E.filter(r => r.b === b.key))).min;
+      const mine = stats(me.NE.filter(r => r.b === b.key)).min;
+      const prev = stats(earlier.flatMap(a => a.NE.filter(r => r.b === b.key))).min;
       if (mine && prev && mine.split < prev.split) stationRecords.push({ b: b.key, m: mine.m, split: mine.split, prev: prev.split });
     });
     D.names.slice(0, D.N).forEach((nm, i) => {
       const k = nameKey(nm);
       BLOCKS.forEach(b => {
-        const mine = stats(me.E.filter(r => r.m === i && r.b === b.key)).min;
-        const prevList = earlier.flatMap(a => { const j = a.D.names.findIndex(x => nameKey(x) === k); return j < 0 ? [] : a.E.filter(r => r.m === j && r.b === b.key); });
+        const mine = stats(me.NE.filter(r => r.m === i && r.b === b.key)).min;
+        const prevList = earlier.flatMap(a => { const j = a.D.names.findIndex(x => nameKey(x) === k); return j < 0 ? [] : a.NE.filter(r => r.m === j && r.b === b.key); });
         const prev = stats(prevList).min;
         if (mine && prev && mine.split < prev.split && !stationRecords.some(s => s.b === b.key && s.m === i)) pbs.push({ m: i, b: b.key, split: mine.split, prev: prev.split });
       });
@@ -3335,7 +3342,10 @@ function renderRecords() {
     <div class="ts2-btnrow reccats">${REC_CATS.map(([k, l]) => { const n = k === 'scramble' || k === 'blind' ? globalStats(k).evs.length : tStatsAll(k).list.length, w = k === 'scramble' || k === 'blind' ? 'event' : 'workout';
       return `<button class="ts2-opt sm ${recCat === k ? 'on' : ''}" data-act="rcat" data-cat="${k}">${l}<small>${n ? `${n} ${w}${n === 1 ? '' : 's'}` : `no ${w}s yet`}</small></button>`; }).join('')}</div>
     ${recordsStatusNote()}
-    ${isSc && G.fin.length ? `<div class="tiles">
+    ${isSc && G.fin.length ? `<div class="exclrep"><span class="ts2-lab" style="margin:0">Solo-equivalent rankings</span><div class="ts2-btnrow">
+      <button class="ts2-opt sm ${recExclRep ? '' : 'on'}" data-act="exclRep" data-v="0">All events<small>${G.fin.length} finished</small></button>
+      <button class="ts2-opt sm ${recExclRep ? 'on' : ''}" data-act="exclRep" data-v="1">Exclude run replacements<small>${G.nRep ? `${G.nRep} event${G.nRep === 1 ? '' : 's'} with treadmill or bike runs` : 'no events with treadmill or bike runs'}</small></button></div></div>` : ''}
+    ${isSc && G.fin.length && best ? `<div class="tiles">
       <div class="tile hero"><div class="k">Best solo-equivalent</div><div class="v">${fmt(best.M.soloEq)}</div><div class="s">${evDate(best.D)} · ${evSetup(best.D)}</div></div>
       <div class="tile"><div class="k">Best time per Hyrox</div><div class="v">${fmt(bestPH.M.perHyrox)}</div><div class="s">${evDate(bestPH.D)} · ${evSetup(bestPH.D)}</div></div>
       <div class="tile"><div class="k">Hyrox completed</div><div class="v">${fmtNum(totHyrox, 1)}</div><div class="s">${totBlocks} blocks across ${G.fin.length} event${G.fin.length === 1 ? '' : 's'}</div></div>
@@ -3394,7 +3404,7 @@ function recAthletes(G) {
     const share = P.events.reduce((t, e) => t + e.share, 0) / P.events.length;
     const db = P.events.filter(e => e.doneBefore != null);
     return `<tr class="click" data-act="openAthlete" data-k="${esc(P.key)}"><td>${whoP(P)}</td><td class="num">${P.events.length}</td><td class="num">${a.n}</td><td class="num">${fmtNum(hyroxOf(P.all))}</td>
-      <td class="num">${fmt(a.sum)}</td><td class="num"><b>${fmt(r.avg)}</b></td><td class="num">${r.min ? fmt(r.min.split) : '–'}</td><td class="num"><b>${fmt(s.avg)}</b></td>
+      <td class="num">${fmt(P.all.reduce((t, x) => t + x.act, 0))}</td><td class="num"><b>${fmt(r.avg)}</b></td><td class="num">${r.min ? fmt(r.min.split) : '–'}</td><td class="num"><b>${fmt(s.avg)}</b></td>
       <td class="num">${share.toFixed(2)}×</td><td class="num">${db.length ? fmt(db.reduce((t, e) => t + e.doneBefore, 0) / db.length) : '–'}</td></tr>`;
   }).join('');
   return `<section class="card"><h2>Athlete careers</h2><p class="hint">Finished events only. Athletes are matched across events by name. <b>Hyrox</b> and <b>Load</b> weigh each block by its typical time (the same weights as Shuffle's default deal), so a run counts for more than a Farmers Carry lap. Load is their work compared with an even share of their team's work (1.00× = even). Tap an athlete for their profile.</p>
@@ -4914,6 +4924,7 @@ $app.addEventListener('click', e => {
     case 'upSettings': dsSettings(); break;
     case 'raWho': raWho = b.dataset.k; render(); break;
     case 'delRec': { const D = allEvents().find(d => d.id === reportId); if (D) upDeleteDialog(D, `${D.bd ? 'Hyrox Shuffle' : 'Hyrox Scramble'} · ${evDate(D)} · ${evTime(D)} · ${evSetup(D)}`, () => { view = 'records'; render(); window.scrollTo(0, 0); }); break; }
+    case 'exclRep': recExclRep = b.dataset.v === '1'; save('hyroxTraining.exclRep.v1', recExclRep); render(); break;
     case 'records': if (b.dataset.cat) { recCat = b.dataset.cat; recTab = 'events'; tRecTab = 'workouts'; tRecFilter = 'all'; } view = 'records'; render(); window.scrollTo(0, 0); break;
     case 'backRecords': view = 'records'; render(); window.scrollTo(0, 0); break;
     case 'dataSource': dsSettings(); break;
