@@ -3428,21 +3428,21 @@ const tAmtText = (b, pct, dist) => b === 'run' ? (dist >= 1000 ? `${+(dist / 100
 const T_RM = [['run', 'Run'], ['tread', 'Treadmill'], ['bike', 'Bike']];
 const T_RM_NAME = { run: 'Run', tread: 'Treadmill', bike: 'Bike' }, T_RM_ABBR = { run: 'R', tread: 'TM', bike: 'BIKE' };
 const T_RM_COLOR = { tread: '#c9b89a', bike: '#9ab0c9' };
-const T_RM_TIMES = ['m3', 'm4', 'm5', 'm6'];
+const T_RM_TIME = 'time'; // Treadmill / Bike by time: no set length, it takes what it takes
 /** Simple line icons for the run modes (drawn here): a runner, a treadmill, a bike. */
 const T_RM_ICON = {
   run: `<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="29" cy="8" r="4" fill="currentColor" stroke="none"/><path d="M26 15l-7 12 9 5-3 11"/><path d="M26 15l6 7 7 1"/><path d="M22 19l-8 2-3 7"/><path d="M19 27l-6 8H6"/></svg>`,
   tread: `<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="22" cy="7" r="3.5" fill="currentColor" stroke="none"/><path d="M20 13l-4 9 7 4-2 8"/><path d="M20 13l5 5 5 1"/><path d="M16 22l-5 6"/><path d="M38 12l3 22"/><path d="M34 14h6"/><rect x="5" y="35" width="38" height="6" rx="3"/><path d="M12 41v3M37 41v3"/></svg>`,
   bike: `<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="33" r="8"/><circle cx="37" cy="33" r="8"/><path d="M11 33l8-14h12l6 14"/><path d="M19 19l6 14h-14"/><path d="M25 33l6-14"/><path d="M16 14h7"/><path d="M31 19l-2-6h5"/></svg>` };
-/** A run mode's amount: a distance in m, or 'm3' / 'm4' / 'm5' minutes. */
-const tRmAmt = v => (typeof v === 'string' && /^m\d+$/.test(v) ? `${v.slice(1)} min` : tAmtText('run', 0, +v));
+/** A run mode's amount: a distance in m, or 'time' (Treadmill / Bike done for time; older files may have 'm3' … minutes). */
+const tRmAmt = v => (v === T_RM_TIME ? 'Time' : typeof v === 'string' && /^m\d+$/.test(v) ? `${v.slice(1)} min` : tAmtText('run', 0, +v)); // 'm3'…: older files
 /** The run modes ticked in a plan, each with its amount (Run always uses the plan's distance). No plan.rm = outdoor Run only. */
 const tModes = p => { const rm = p.rm && Object.keys(p.rm).length ? p.rm : { run: true };
   return T_RM.filter(([k]) => rm[k] != null && rm[k] !== false).map(([k, l]) => ({ k, label: l, amt: k === 'run' ? p.dist : rm[k] })); };
 const tModesText = p => tModes(p).map(m => `${m.label} ${tRmAmt(m.amt)}`).join(' / ');
 /** What replaced runs there were, e.g. "2 Bike 4 min, 1 Treadmill 1 km" ('' when every run was outdoors). */
 function tRepTag(S) {
-  const c = {}; S.filter(r => r.rm).forEach(r => { const k = `${T_RM_NAME[r.rm]} ${tRmAmt(r.ra)}`; c[k] = (c[k] || 0) + 1; });
+  const c = {}; S.filter(r => r.rm).forEach(r => { const k = r.ra === T_RM_TIME ? `${T_RM_NAME[r.rm]} timed` : `${T_RM_NAME[r.rm]} ${tRmAmt(r.ra)}`; c[k] = (c[k] || 0) + 1; });
   return Object.entries(c).map(([k, n]) => `${n} ${k}`).join(', ');
 }
 /** Standard order with extras spread out evenly: 8 runs + 4 stations = R R S R R S … */
@@ -3811,13 +3811,13 @@ function tBoardMenu() {
 function tRunModeTiles(p) {
   const ms = tModes(p), on = k => ms.some(m => m.k === k), only = ms.length === 1;
   const distOpts = sel => T_RUN_DIST.map(d => `<option value="${d}" ${String(sel) === String(d) ? 'selected' : ''}>${tAmtText('run', 0, d)}</option>`).join('');
-  const timeOpts = sel => T_RM_TIMES.map(v => `<option value="${v}" ${sel === v ? 'selected' : ''}>${tRmAmt(v)}</option>`).join('');
+  const timeOpts = sel => `<option value="${T_RM_TIME}" ${sel === T_RM_TIME || /^m\d+$/.test(String(sel)) ? 'selected' : ''}>Time</option>`;
   return `<div class="ts2-tiles">${T_RM.map(([k, l]) => { const o = on(k), m = ms.find(x => x.k === k), amt = m ? m.amt : p.dist;
     const sub = !o ? 'not used' : k === 'run' ? 'outdoors · counts in run stats' : `${tRmAmt(amt)} · not in run stats`;
     return `<div class="ts2-tile ${o ? '' : 'off'}">
       <button class="ts2-tg" data-rmtg="${k}" aria-pressed="${o}" ${o && only ? 'disabled title="At least one is needed"' : ''}><span class="box">${o ? '✓' : ''}</span><span class="nm">${l}<small>${sub}</small></span></button>
       <div class="ts2-ctl" ${o ? '' : 'hidden'}>${k === 'run' ? `<select data-ts="dist" aria-label="Run distance">${distOpts(p.dist)}</select>`
-        : `<select data-rma="${k}" aria-label="${l} amount"><optgroup label="Distance">${distOpts(amt)}</optgroup><optgroup label="Time">${timeOpts(amt)}</optgroup></select>`}</div></div>`; }).join('')}</div>`;
+        : `<select data-rma="${k}" aria-label="${l} amount"><optgroup label="Distance">${distOpts(amt)}</optgroup>${timeOpts(amt)}</select>`}</div></div>`; }).join('')}</div>`;
 }
 function tAddSheet(doubles = false, edit = null) {
   if (edit) doubles = !!edit.team;
@@ -3931,7 +3931,7 @@ function tAddSheet(doubles = false, edit = null) {
     if (sel.dataset.tsp) p.st[sel.dataset.tsp] = +v;
     else if (k === 'runs') { p.runs = +v; regen(); }
     else if (k === 'dist') p.dist = +v;
-    else if (sel.dataset.rma) { p.rm = { ...(p.rm || { run: true }), [sel.dataset.rma]: /^m\d+$/.test(v) ? v : +v }; }
+    else if (sel.dataset.rma) { p.rm = { ...(p.rm || { run: true }), [sel.dataset.rma]: v === T_RM_TIME ? v : +v }; }
     else if (k === 'div') st.division = v;
     else if (k === 'order') p.order = v;
     else if (k === 'all') { if (!v) return; T_STATIONS.forEach(x => { if (p.st[x]) p.st[x] = +v; }); }
@@ -4351,7 +4351,7 @@ function parseTimerRecord(logRows, head, kv, file) {
   const team = isD ? [g('partner_1') || 'Partner 1', g('partner_2') || 'Partner 2'] : null;
   const name = isD ? `${team[0]} & ${team[1]}` : g('athlete') || ((logRows[0] || [])[iA] || '').trim() || 'Athlete';
   const iAm = head.indexOf('amount'), rmOf = { treadmill: 'tread', bike: 'bike' };
-  const raOf = txt => { const t = String(txt || '').toLowerCase(); let m = t.match(/(\d+)\s*min/); if (m) return 'm' + m[1]; m = t.match(/([\d.]+)\s*km/); if (m) return Math.round(+m[1] * 1000); m = t.match(/(\d+)\s*m\b/); return m ? +m[1] : 1000; };
+  const raOf = txt => { const t = String(txt || '').toLowerCase(); if (/\btime/.test(t)) return T_RM_TIME; let m = t.match(/(\d+)\s*min/); if (m) return 'm' + m[1]; m = t.match(/([\d.]+)\s*km/); if (m) return Math.round(+m[1] * 1000); m = t.match(/(\d+)\s*m\b/); return m ? +m[1] : 1000; };
   const taps = logRows.map(r => { const nm = (r[iB] || '').trim().toLowerCase(), rm = rmOf[nm];
     return rm ? { t: Date.parse(r[iT]), b: 'run', rm, ra: raOf(r[iAm]) } : { t: Date.parse(r[iT]), b: BLOCK_BY_NAME[nm] }; });
   const bad = taps.findIndex(x => isNaN(x.t) || !x.b);
