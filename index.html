@@ -3399,8 +3399,8 @@ const tDivLabel = v => ([...T_DIVISIONS, ...T_DDIVISIONS].find(d => d[0] === v) 
 const pairKey = team => team.map(nameKey).sort().join(' & ');
 const tKey = W => (W.team ? pairKey(W.team) : nameKey(W.name));
 const tCat = W => (W.team ? 'doubles' : 'timer');
-const T_RUN_DIST = [1000, 800, 500, 400, 250, 200];
-const T_PCTS = [100, 75, 50, 25];
+const T_RUN_DIST = [2000, 1500, 1200, 1000, 800, 500, 400, 250, 200];
+const T_PCTS = [200, 150, 100, 75, 50, 25];
 const T_PRESETS = {
   full: { label: 'Full Hyrox', runs: 8, dist: 1000, st: Object.fromEntries(T_STATIONS.map(k => [k, 100])) },
   half: { label: 'Half Hyrox', runs: 8, dist: 500, st: Object.fromEntries(T_STATIONS.map(k => [k, 50])) },
@@ -3422,13 +3422,13 @@ const tRunning = () => tb.athletes.filter(a => a.start && !a.end);
 
 /* ---------- workout plans ---------- */
 const tAmount = (b, pct, dist) => b === 'run' ? dist : Math.round(T_FULL[b] * pct / 100);
-const tAmtText = (b, pct, dist) => b === 'run' ? (dist >= 1000 && dist % 1000 === 0 ? `${dist / 1000} km` : `${dist} m`) : `${tAmount(b, pct)} ${T_UNIT[b]}`;
+const tAmtText = (b, pct, dist) => b === 'run' ? (dist >= 1000 ? `${+(dist / 1000).toFixed(2)} km` : `${dist} m`) : `${tAmount(b, pct)} ${T_UNIT[b]}`;
 /* Run modes (Sim): each run can be done as an outdoor Run, on a Treadmill or on a Bike (plan.rm). Treadmill and bike runs are
    logged (tap.rm, tap.ra) but never count in run stats, run volume, pace or fade. */
 const T_RM = [['run', 'Run'], ['tread', 'Treadmill'], ['bike', 'Bike']];
 const T_RM_NAME = { run: 'Run', tread: 'Treadmill', bike: 'Bike' }, T_RM_ABBR = { run: 'R', tread: 'TM', bike: 'BIKE' };
 const T_RM_COLOR = { tread: '#c9b89a', bike: '#9ab0c9' };
-const T_RM_TIMES = ['m3', 'm4', 'm5'];
+const T_RM_TIMES = ['m3', 'm4', 'm5', 'm6'];
 /** Simple line icons for the run modes (drawn here): a runner, a treadmill, a bike. */
 const T_RM_ICON = {
   run: `<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="29" cy="8" r="4" fill="currentColor" stroke="none"/><path d="M26 15l-7 12 9 5-3 11"/><path d="M26 15l6 7 7 1"/><path d="M22 19l-8 2-3 7"/><path d="M19 27l-6 8H6"/></svg>`,
