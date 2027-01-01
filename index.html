@@ -3748,6 +3748,7 @@ function tStart(id) {
   const key = 'sim:' + id; if (cdRuns[key]) return cdCancel(key);
   cdBegin(key, cdOf(a.cd), t => { const b = tAth(id); if (!b || b.start) return; b.start = t; tSave(); tKeepAwake(); render(); });
 }
+let T_QUICK = 10000; // Sim: a tap this soon after the athlete's previous one asks "Done already?"
 function tTap(id, b) {
   const a = tAth(id); if (!a || !a.start || a.end) return;
   const P = tProgress(a);
@@ -3761,12 +3762,13 @@ function tTap(id, b) {
     tSave(); tKeepAwake(); render();
     tFlash(id, b, fmt(now - prevT));
   };
-  const go = () => { if (b !== 'run') return log(null); const ms = tModes(a.plan); if (ms.length === 1) return log(ms[0]); tRunPick(a, (P.done.run || 0) + 1, now - prevT, ms, log); };
-  if (now - prevT < BD_QUICK) { // a second tap straight after the last one (usually a double tap): ask first
+  const go = () => { if (b !== 'run') return log(null); const ms = tModes(a.plan); if (ms.length === 1) return log(ms[0]); tRunPick(a, (P.done.run || 0) + 1, now - prevT, ms, log, 'sim:' + id); }; // over this athlete's column
+  if (now - prevT < T_QUICK) { // a second tap straight after the last one (usually a double tap): ask first
     const lab = b === 'run' ? `Run ${(P.done.run || 0) + 1}` : BLOCK[b].name;
-    return confirmModal('Done already?', `${esc(a.name)}'s <b>${lab}</b> started only <b>${fmt(now - prevT)}</b> ago. Log it as done?`, 'Done', go); // the station is named in the question above
+    RP['sim:' + id] = { confirm: true, title: 'Done already?', body: `${esc(a.name)}'s <b>${lab}</b> started only <b>${fmt(now - prevT)}</b> ago. Log it as done?`, okLabel: 'Done', ok: go };
+    return render(); // over this athlete's column only: the other columns keep working
   }
-  return go(); // Run with more than one mode: which was it? (timed at the tap), in the middle of the screen
+  return go(); // Run with more than one mode: which was it? (timed at the tap), over this athlete's column
 }
 /** After a Run tap with more than one run mode: which was it? The last one this athlete did is highlighted. Cancel logs nothing. */
 /* Run / Treadmill / Bike question anchored to one athlete (over their Shuffle card or their Sim column), so the rest of the board
