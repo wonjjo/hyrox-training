@@ -3842,7 +3842,7 @@ function tAddSheet(doubles = false, edit = null) {
     const nw = scrim.querySelector('.tsheet'); if (nw) nw.scrollTop = top;
   };
   const drawInner = () => {
-    const p = st.plan, pk = tPresetKey(p);
+    const p = st.plan, pk = tModes(p).length === 1 && tModes(p)[0].k === 'run' ? tPresetKey(p) : null; // Treadmill or Bike ticked: Custom, like a changed station
     drawnHasLast = lastState();
     const vol = tVolume(p), segs = tPlanTotal(p);
     const pcts = [...new Set(tPlanStations(p).map(k => p.st[k]))];
