@@ -72,6 +72,10 @@
   .last b { color: var(--text-primary); }
   .last.pulse { animation: pulse 0.8s ease-out; }
   @keyframes pulse { 0% { color: var(--accent); } 100% { color: var(--text-secondary); } }
+  .trcount { display: inline-flex; align-items: center; gap: 10px; } .trcount .lbl { color: var(--text-muted); font-size: 13px; font-weight: 600; } .trcount b { min-width: 26px; text-align: center; font-size: 18px; }
+  .trpick { display: grid; gap: 10px; }
+  .trpick .ts2-opt { min-height: 88px; font-size: 21px; font-weight: 800; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+  .trpick .ts2-opt small { font-size: 14px; font-weight: 600; opacity: .8; }
   .cdset { margin-top: 16px; display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 6px 14px; }
   .cdset .lab { margin: 0; }
   .cdstep { display: flex; align-items: center; gap: 8px; }
@@ -3416,6 +3420,23 @@ const tRunning = () => tb.athletes.filter(a => a.start && !a.end);
 /* ---------- workout plans ---------- */
 const tAmount = (b, pct, dist) => b === 'run' ? dist : Math.round(T_FULL[b] * pct / 100);
 const tAmtText = (b, pct, dist) => b === 'run' ? (dist >= 1000 && dist % 1000 === 0 ? `${dist / 1000} km` : `${dist} m`) : `${tAmount(b, pct)} ${T_UNIT[b]}`;
+/* Run modes (Sim): each run can be done as an outdoor Run, on a Treadmill or on a Bike (plan.rm). Treadmill and bike runs are
+   logged (tap.rm, tap.ra) but never count in run stats, run volume, pace or fade. */
+const T_RM = [['run', 'Run'], ['tread', 'Treadmill'], ['bike', 'Bike']];
+const T_RM_NAME = { run: 'Run', tread: 'Treadmill', bike: 'Bike' }, T_RM_ABBR = { run: 'R', tread: 'TM', bike: 'BIKE' };
+const T_RM_COLOR = { tread: '#c9b89a', bike: '#9ab0c9' };
+const T_RM_TIMES = ['m3', 'm4', 'm5'];
+/** A run mode's amount: a distance in m, or 'm3' / 'm4' / 'm5' minutes. */
+const tRmAmt = v => (typeof v === 'string' && /^m\d+$/.test(v) ? `${v.slice(1)} min` : tAmtText('run', 0, +v));
+/** The run modes ticked in a plan, each with its amount (Run always uses the plan's distance). No plan.rm = outdoor Run only. */
+const tModes = p => { const rm = p.rm && Object.keys(p.rm).length ? p.rm : { run: true };
+  return T_RM.filter(([k]) => rm[k] != null && rm[k] !== false).map(([k, l]) => ({ k, label: l, amt: k === 'run' ? p.dist : rm[k] })); };
+const tModesText = p => tModes(p).map(m => `${m.label} ${tRmAmt(m.amt)}`).join(' / ');
+/** What replaced runs there were, e.g. "2 Bike 4 min, 1 Treadmill 1 km" ('' when every run was outdoors). */
+function tRepTag(S) {
+  const c = {}; S.filter(r => r.rm).forEach(r => { const k = `${T_RM_NAME[r.rm]} ${tRmAmt(r.ra)}`; c[k] = (c[k] || 0) + 1; });
+  return Object.entries(c).map(([k, n]) => `${n} ${k}`).join(', ');
+}
 /** Standard order with extras spread out evenly: 8 runs + 4 stations = R R S R R S … */
 function tSpread(runs, stations) {
   const seq = [], S = stations.length;
@@ -3449,7 +3470,7 @@ const tPlanTotal = p => (p.open ? Infinity : p.runs + tStCount(p)); // open ende
 function tPlanText(p) {
   if (p.open) { const pc = [...new Set(tPlanStations(p).map(k => p.st[k]))]; return `any runs (${tAmtText('run', 0, p.dist)}) · any stations${pc.length === 1 ? ` ${pc[0]}%` : ' mixed %'} · any order`; }
   const st = tPlanStations(p), pcts = [...new Set(st.map(k => p.st[k]))], n = tStCount(p);
-  const runs = p.runs ? `${p.runs} × ${tAmtText('run', 0, p.dist)}` : 'no runs';
+  const runs = p.runs ? `${p.runs} × ${tModes(p).length === 1 && tModes(p)[0].k === 'run' ? tAmtText('run', 0, p.dist) : tModesText(p)}` : 'no runs';
   const sts = !st.length ? 'no stations' : `${n} station${n === 1 ? '' : 's'}${pcts.length === 1 ? ` ${pcts[0]}%` : ' mixed %'}`;
   return `${runs} · ${sts}${p.order === 'any' ? ' · any order' : ''}`;
 }
@@ -3457,9 +3478,9 @@ function tPlanText(p) {
 const tVolume = p => p.open ? 0 : 0.5 * ((p.runs * p.dist) / 1000 / 8) + 0.5 * (tPlanStations(p).reduce((s, k) => s + p.st[k] * tCnt(p, k), 0) / 100 / 8);
 /** Identifies an exact workout for comparisons (PB, best times by workout, Same workout): the workout and the division, so Pro and
  *  Open (different weights) are kept apart. Custom ones also list their stations, since the summary text alone can match different workouts. */
-function tPlanSig(p, div) {
+function tPlanSig(p, div, tag = '') {
   const label = tPlanLabel(p), dl = tDivLabel(div);
-  return `${label}${dl ? ` – ${dl}` : ''} · ${tPlanText(p)}${label === 'Custom' && tPlanStations(p).length ? ` · ${tPlanStations(p).map(k => `${BLOCK_SHORT[k]}${tCnt(p, k) > 1 ? ' ×' + tCnt(p, k) : ''}`).join(', ')}` : ''}`;
+  return `${label}${tag ? ` (${tag})` : ''}${dl ? ` – ${dl}` : ''} · ${tPlanText({ ...p, rm: null })}${label === 'Custom' && tPlanStations(p).length ? ` · ${tPlanStations(p).map(k => `${BLOCK_SHORT[k]}${tCnt(p, k) > 1 ? ' ×' + tCnt(p, k) : ''}`).join(', ')}` : ''}`;
 }
 function tPresetKey(p) {
   if (p.open) return null;
@@ -3473,7 +3494,7 @@ function tDonePlanFrom(plan, taps) {
   const done = {}; taps.forEach(x => { done[x.b] = (done[x.b] || 0) + 1; });
   const st = {}, cnt = {};
   T_STATIONS.forEach(k => { if (done[k]) { st[k] = plan.st[k] || 100; if (done[k] > 1) cnt[k] = done[k]; } });
-  return { runs: done.run || 0, dist: plan.dist, st, cnt, order: plan.order, seq: taps.map(x => ({ b: x.b })) };
+  return { runs: done.run || 0, dist: plan.dist, st, cnt, order: plan.order, seq: taps.map(x => ({ b: x.b })), ...(plan.rm ? { rm: { ...plan.rm } } : {}) };
 }
 /** The plan to report on: an open-ended workout still running is reported as what's done so far. */
 const tEffPlan = W => (W.plan.open ? tDonePlanFrom(W.plan, W.taps || tTaps(W)) : W.plan);
@@ -3491,7 +3512,7 @@ function tFreshPlan(key) {
 function tPbGap(a) {
   if (!a.start || a.end || a.plan.open) return null;
   const S = tSegments(a); if (!S.length) return null;
-  const k = tKey(a), sig = tPlanSig(a.plan, a.division);
+  const k = tKey(a), sig = tPlanSig(a.plan, a.division, tRepTag(S));
   const prior = tAllWorkouts(a.team ? 'doubles' : 'timer').filter(W => tKey(W) === k && W.start !== a.start && tM(W).finished && tM(W).sig === sig);
   if (!prior.length) return null;
   const pb = prior.reduce((m, W) => (tM(W).total < tM(m).total ? W : m)), PS = tM(pb).S;
@@ -3523,8 +3544,9 @@ function tSegments(a) {
     cnt[x.b] = (cnt[x.b] || 0) + 1;
     const pct = x.b === 'run' ? 100 : a.plan.st[x.b];
     const r = { n: i + 1, b: x.b, k: cnt[x.b], t: x.t, from: prev - a.start, to: x.t - a.start, split: x.t - prev, pct,
-      amount: tAmtText(x.b, pct, a.plan.dist) };
-    r.perFull = x.b === 'run' ? r.split / (a.plan.dist / 1000) : r.split / (pct / 100); // run: pace per km; station: scaled to 100%
+      amount: x.rm ? `${T_RM_NAME[x.rm]} ${tRmAmt(x.ra)}` : tAmtText(x.b, pct, a.plan.dist) };
+    if (x.rm) { r.rm = x.rm; r.ra = x.ra; }
+    r.perFull = x.rm ? null : x.b === 'run' ? r.split / (a.plan.dist / 1000) : r.split / (pct / 100); // run: pace per km; station: scaled to 100%; treadmill/bike: none
     prev = x.t; return r;
   });
 }
@@ -3541,10 +3563,28 @@ function tTap(id, b) {
   const P = tProgress(a);
   if (!P.planned[b] || (P.done[b] || 0) >= P.planned[b]) return;
   const now = Date.now(), prevT = P.taps.length ? P.taps[P.taps.length - 1].t : a.start;
-  tb.taps.push({ a: id, t: now, b }); tb.redo = [];
-  if (P.count + 1 >= P.total) a.end = now; // the column turns green; no banner over the board
-  tSave(); tKeepAwake(); render();
-  tFlash(id, b, fmt(now - prevT));
+  const log = m => {
+    const x = { a: id, t: now, b }; if (m && m.k !== 'run') { x.rm = m.k; x.ra = m.amt; }
+    if (m) a.lastRm = m.k;
+    tb.taps.push(x); tb.redo = [];
+    if (P.count + 1 >= P.total) a.end = now; // the column turns green; no banner over the board
+    tSave(); tKeepAwake(); render();
+    tFlash(id, b, fmt(now - prevT));
+  };
+  if (b !== 'run') return log(null);
+  const ms = tModes(a.plan);
+  if (ms.length === 1) return log(ms[0]);
+  tRunPick(a, (P.done.run || 0) + 1, now - prevT, ms, log); // which was it? (timed at the tap)
+}
+/** After a Run tap with more than one run mode: which was it? The last one this athlete did is highlighted. Cancel logs nothing. */
+function tRunPick(a, n, split, ms, done) {
+  const last = ms.some(m => m.k === a.lastRm) ? a.lastRm : ms[0].k;
+  modal(`<h2>Run ${n} done: which was it?</h2><p class="sub2" style="margin:-4px 0 14px">${esc(a.name)} · ${fmt(split)} · timed at the tap</p>
+    <div class="trpick" style="grid-template-columns:repeat(${ms.length}, 1fr)">${ms.map(m => `<button class="ts2-opt ${m.k === last ? 'on' : ''}" data-rm="${m.k}">${m.label}<small>${tRmAmt(m.amt)}</small></button>`).join('')}</div>
+    <div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn ghost" data-x="c">Cancel · not logged</button></div>`, (el, close) => {
+    el.querySelectorAll('[data-rm]').forEach(bt => bt.onclick = () => { close(); done(ms.find(m => m.k === bt.dataset.rm)); });
+    el.querySelector('[data-x=c]').onclick = close;
+  });
 }
 /** Name of one segment for messages: "Run 3", "Sled Pull". */
 const tSegName = (a, x, i) => (x.b === 'run' ? `Run ${tTaps(a).slice(0, i + 1).filter(y => y.b === 'run').length}` : BLOCK[x.b].name);
@@ -3592,7 +3632,7 @@ function tFinishWorkout(id) {
 function tMakeOpen(a) {
   if (a.plan.open) return;
   const p0 = a.plan, pc = [...new Set(tPlanStations(p0).map(k => p0.st[k]))], base = pc.length === 1 ? pc[0] : 100;
-  const o = tOpenPlan(p0.dist, base); tPlanStations(p0).forEach(k => { o.st[k] = p0.st[k]; });
+  const o = tOpenPlan(p0.dist, base); tPlanStations(p0).forEach(k => { o.st[k] = p0.st[k]; }); if (p0.rm) o.rm = { ...p0.rm };
   a.ext = { plan0: p0 }; a.plan = o;
 }
 /** A tap on a greyed button (a station not in the workout, or one already done): confirm, then extend and count it.
@@ -3759,6 +3799,18 @@ function tBoardMenu() {
 
 /* ---------- Add athlete sheet ---------- */
 /** Add athlete / Add doubles team; with edit = a board athlete or team that hasn't started, the same sheet edits its setup. */
+/** Add athletes → Runs: one row each for Run, Treadmill and Bike (tick box + amount). At least one stays ticked. */
+function tRunModeTiles(p) {
+  const ms = tModes(p), on = k => ms.some(m => m.k === k), only = ms.length === 1;
+  const distOpts = sel => T_RUN_DIST.map(d => `<option value="${d}" ${String(sel) === String(d) ? 'selected' : ''}>${tAmtText('run', 0, d)}</option>`).join('');
+  const timeOpts = sel => T_RM_TIMES.map(v => `<option value="${v}" ${sel === v ? 'selected' : ''}>${tRmAmt(v)}</option>`).join('');
+  return `<div class="ts2-tiles">${T_RM.map(([k, l]) => { const o = on(k), m = ms.find(x => x.k === k), amt = m ? m.amt : p.dist;
+    const sub = !o ? 'not used' : k === 'run' ? 'outdoors · counts in run stats' : `${tRmAmt(amt)} · not in run stats`;
+    return `<div class="ts2-tile ${o ? '' : 'off'}">
+      <button class="ts2-tg" data-rmtg="${k}" aria-pressed="${o}" ${o && only ? 'disabled title="At least one is needed"' : ''}><span class="box">${o ? '✓' : ''}</span><span class="nm">${l}<small>${sub}</small></span></button>
+      <div class="ts2-ctl" ${o ? '' : 'hidden'}>${k === 'run' ? `<select data-ts="dist" aria-label="Run distance">${distOpts(p.dist)}</select>`
+        : `<select data-rma="${k}" aria-label="${l} amount"><optgroup label="Distance">${distOpts(amt)}</optgroup><optgroup label="Time">${timeOpts(amt)}</optgroup></select>`}</div></div>`; }).join('')}</div>`;
+}
 function tAddSheet(doubles = false, edit = null) {
   if (edit) doubles = !!edit.team;
   if (!edit && tb.athletes.length >= T_MAX) { toast(`The board holds ${T_MAX} athletes or teams. Clear a finished one first.`, true); return; }
@@ -3818,11 +3870,8 @@ function tAddSheet(doubles = false, edit = null) {
         ${cdStepper(st.cd, 'data-cdx', 'step')}
       </div>
       ${p.open ? `<div class="ts2-body"><div class="ts2-left">
-      <div class="ts2-head"><h3>Runs</h3></div>
-      <div class="cfg ts2-runs">
-        <label class="sel"><span>Count</span><select disabled><option>Open</option></select></label>
-        <label class="sel"><span>Distance</span><select data-ts="dist">${T_RUN_DIST.map(d => opt(d, tAmtText('run', 0, d), p.dist === d)).join('')}</select></label>
-      </div>
+      <div class="ts2-head"><h3>Runs</h3><span class="trcount"><span class="lbl">Count</span><b>Open</b></span></div>
+      ${tRunModeTiles(p)}
       <div class="ts2-head"><h3>Stations</h3>
         <label class="sel inline"><span>All stations</span><select data-ts="all">${opt('', 'Mixed', pcts.length !== 1)}${T_PCTS.map(v => opt(v, v + '%', pcts.length === 1 && pcts[0] === v)).join('')}</select></label></div>
       <div class="ts2-tiles">${T_STATIONS.map(k => `<div class="ts2-tile"><div class="ts2-tg locked" aria-disabled="true" title="Open ended: every station is on"><span class="box">✓</span><span class="nm">${BLOCK[k].name}<small>${tAmtText(k, p.st[k])} each time</small></span></div>
@@ -3832,11 +3881,9 @@ function tAddSheet(doubles = false, edit = null) {
       <p class="ts2-hint">Open ended: every station is on and nothing has a target. Tap whatever you do, in any order, as many times as you like. The buttons count up with no target number.</p>
       <p class="ts2-hint">There's no automatic finish. To end, tap the clock (or the name) and choose <b>Finish workout</b>. The result is recorded as what was done, and named as a preset if it matches one.</p>
       </div></div>` : `<div class="ts2-body"><div class="ts2-left">
-      <div class="ts2-head"><h3>Runs</h3></div>
-      <div class="cfg ts2-runs">
-        <label class="sel"><span>Count</span><select data-ts="runs">${Array.from({ length: 17 }, (_, n) => opt(n, n, p.runs === n)).join('')}</select></label>
-        <label class="sel"><span>Distance</span><select data-ts="dist">${T_RUN_DIST.map(d => opt(d, tAmtText('run', 0, d), p.dist === d)).join('')}</select></label>
-      </div>
+      <div class="ts2-head"><h3>Runs</h3><span class="ts2-step trcount"><span class="lbl">Count</span><button data-r="-1" ${p.runs > 0 ? '' : 'disabled'} aria-label="Fewer runs">−</button><b>${p.runs}</b><button data-r="1" ${p.runs < 16 ? '' : 'disabled'} aria-label="More runs">+</button></span></div>
+      ${tRunModeTiles(p)}
+      ${tModes(p).length > 1 ? `<p class="ts2-hint">Each run can be any of the ones ticked: the board asks which after the Run tap.</p>` : ''}
       <div class="ts2-head"><h3>Stations</h3>
         <label class="sel inline"><span>All stations</span><select data-ts="all">${opt('', pcts.length === 1 ? 'Mixed' : 'Mixed', pcts.length !== 1)}${T_PCTS.map(v => opt(v, v + '%', pcts.length === 1 && pcts[0] === v)).join('')}</select></label></div>
       <div class="ts2-tiles">${T_STATIONS.map(k => { const on = !!p.st[k], c = tCnt(p, k); return `<div class="ts2-tile ${on ? '' : 'off'}">
@@ -3850,15 +3897,15 @@ function tAddSheet(doubles = false, edit = null) {
         <label class="sel inline"><span class="sr">Order</span><select data-ts="order">${opt('planned', `Planned${st.customOrder ? ' (custom)' : ''}`, p.order !== 'any')}${opt('any', 'Any order', p.order === 'any')}</select></label></div>
       ${p.order !== 'any' ? `<ol class="ts2-ord" id="tSeq">${(() => { let rn = 0; const cnt = {}; return p.seq.map((s2, i) => {
           const lab = s2.b === 'run' ? `Run ${++rn}` : `${BLOCK[s2.b].name}${tCnt(p, s2.b) > 1 ? ` ${(cnt[s2.b] = (cnt[s2.b] || 0) + 1)}` : ''}`;
-          const amt = s2.b === 'run' ? tAmtText('run', 0, p.dist) : tAmtText(s2.b, p.st[s2.b]);
+          const amt = s2.b === 'run' ? tModesText(p).replace(/^Run (?=\S+( km| m)$)/, '') : tAmtText(s2.b, p.st[s2.b]);
           return `<li class="tsq" data-i="${i}"><span class="grip" title="Drag to move">⠿</span><span class="no">${i + 1}</span><span class="sw" style="background:${BLOCK_COLORS[s2.b]}"></span><span class="lb">${lab}<small>${amt}</small></span>
             <button data-mv="${i}:-1" aria-label="Move up" ${i === 0 ? 'disabled' : ''}>▲</button><button data-mv="${i}:1" aria-label="Move down" ${i === p.seq.length - 1 ? 'disabled' : ''}>▼</button></li>`; }).join(''); })()}</ol>
         <p class="ts2-hint">Drag a row by its ⠿ handle, or use the arrows. NEXT on the board follows this order, but any segment can be tapped at any time.</p>`
         : '<p class="ts2-hint">No planned order and no NEXT highlight. Tap segments in whatever order you do them.</p>'}
       </div></div>`}
       <div class="ts2-foot">
-        <div class="ts2-sum">${p.open ? `<div><b>Open ended</b> · runs of ${tAmtText('run', 0, p.dist)} · all 8 stations${pcts.length === 1 ? ` at ${pcts[0]}%` : ''} · ends with Finish workout</div>`
-          : `<div><b>${segs} segment${segs === 1 ? '' : 's'}</b> · ${fmtNum((p.runs * p.dist) / 1000, 1)} km running · ${tStCount(p)} station${tStCount(p) === 1 ? '' : 's'} · about <b>${fmtNum(vol)} Hyrox</b> of work</div>${lastHtml}`}</div>
+        <div class="ts2-sum">${p.open ? `<div><b>Open ended</b> · runs of ${tModesText(p).replace(/^Run (?=\S+( km| m)$)/, '')} · all 8 stations${pcts.length === 1 ? ` at ${pcts[0]}%` : ''} · ends with Finish workout</div>`
+          : `<div><b>${segs} segment${segs === 1 ? '' : 's'}</b> · ${tModes(p).length === 1 && tModes(p)[0].k === 'run' ? `${fmtNum((p.runs * p.dist) / 1000, 1)} km running` : `${p.runs} run${p.runs === 1 ? '' : 's'} (${tModesText(p)})`} · ${tStCount(p)} station${tStCount(p) === 1 ? '' : 's'} · about <b>${fmtNum(vol)} Hyrox</b> of work</div>${lastHtml}`}</div>
         ${st.errs.foot ? `<div class="ts2-err" style="margin:0">${esc(st.errs.foot)}</div>` : ''}
         <div class="ts2-btns"><button class="btn ghost" data-a="cancel">Cancel</button><button class="btn" data-a="add" ${segs || p.open ? '' : 'disabled'}>${edit ? 'Save' : 'Add'}</button></div>
       </div></div>`;
@@ -3877,6 +3924,7 @@ function tAddSheet(doubles = false, edit = null) {
     if (sel.dataset.tsp) p.st[sel.dataset.tsp] = +v;
     else if (k === 'runs') { p.runs = +v; regen(); }
     else if (k === 'dist') p.dist = +v;
+    else if (sel.dataset.rma) { p.rm = { ...(p.rm || { run: true }), [sel.dataset.rma]: /^m\d+$/.test(v) ? v : +v }; }
     else if (k === 'div') st.division = v;
     else if (k === 'order') p.order = v;
     else if (k === 'all') { if (!v) return; T_STATIONS.forEach(x => { if (p.st[x]) p.st[x] = +v; }); }
@@ -3897,6 +3945,7 @@ function tAddSheet(doubles = false, edit = null) {
     else if (d.p === 'open') { st.custom = false; const pc = [...new Set(tPlanStations(p).map(k => p.st[k]))]; st.plan = tOpenPlan(p.dist || 1000, pc.length === 1 ? pc[0] : 100); st.customOrder = false; }
     else if (d.p) { st.custom = false; st.plan = tFreshPlan(d.p); st.customOrder = false; }
     else if (d.r) { p.runs = Math.max(0, Math.min(16, p.runs + +d.r)); regen(); }
+    else if (d.rmtg) { const rm = { ...(p.rm || { run: true }) }; if (rm[d.rmtg] != null && rm[d.rmtg] !== false) { delete rm[d.rmtg]; if (!Object.keys(rm).length) return; } else rm[d.rmtg] = d.rmtg === 'run' ? true : p.dist; p.rm = rm; }
     else if (d.d) { p.dist = +d.d; }
     else if (d.o) { p.order = d.o; }
     else if (d.v) { st.division = d.v; }
@@ -4029,7 +4078,7 @@ function renderTimer() {
       const full = dn >= pl, isNext = a.start && !a.end && P.next && P.next.b === b.key;
       const cls = full ? 'done' : isNext ? 'next' : !a.start ? 'wait' : '';
       h += `<button class="tcell ${cls}" style="--c:${a.color}" data-tact="${full && live ? 'ext' : 'tap'}" data-id="${a.id}" data-b="${b.key}" ${(full && !live) || !a.start || a.end ? 'disabled' : ''}>
-        <span class="tct">${dn}${pl === Infinity ? '' : `<small>/${pl}</small>`}</span><span class="tvol">${tAmtText(b.key, a.plan.st[b.key], a.plan.dist)}</span><span class="tfl"></span></button>`;
+        <span class="tct">${dn}${pl === Infinity ? '' : `<small>/${pl}</small>`}</span><span class="tvol">${b.key === 'run' && !(tModes(a.plan).length === 1 && tModes(a.plan)[0].k === 'run') ? tModes(a.plan).map(m => `${tModes(a.plan).length > 1 || m.k !== 'run' ? (m.k === 'run' ? 'R' : T_RM_ABBR[m.k] === 'BIKE' ? 'Bike' : 'TM') + ' ' : ''}${tRmAmt(m.amt)}`).join(' · ') : tAmtText(b.key, a.plan.st[b.key], a.plan.dist)}</span><span class="tfl"></span></button>`;
     });
   });
   h += '</div>';
@@ -4065,6 +4114,7 @@ function tResultPage(W, btns, list) {
   const vsPrior = priorBest == null ? '' : finished && total < priorBest ? ` · <span class="pb">PB</span>, was ${fmt(priorBest)}` : ` · best before ${fmt(priorBest)}`;
   let pbs = 0;
   const vs = r => {
+    if (r.rm) return '<span class="sub2">not a run</span>';
     const b = best[tBestKey(r, p)];
     if (b == null) return '<span class="sub2">first</span>';
     if (Math.abs(r.perFull - b) < 1000) return '<span class="sub2">= best</span>'; // within a second: a tie, not a PB
@@ -4072,9 +4122,9 @@ function tResultPage(W, btns, list) {
     return `<span class="sub2">+${fmt(r.perFull - b)}</span>`;
   };
   const tile = (k, v, s, c = '') => `<div class="tile ${c}"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
-  const segRows = S.map(r => `<tr><td class="num">${r.n}</td><td><span class="who"><i style="background:${BLOCK_COLORS[r.b]}"></i>${r.b === 'run' ? `Run ${r.k}` : BLOCK[r.b].name}</span></td>
+  const segRows = S.map(r => `<tr><td class="num">${r.n}</td><td><span class="who"><i style="background:${BLOCK_COLORS[r.b]}"></i>${r.b === 'run' ? `Run ${r.k}${r.rm ? ` <span class="badge">${T_RM_NAME[r.rm]}</span>` : ''}` : BLOCK[r.b].name}</span></td>
     <td class="num">${r.amount}${r.b !== 'run' && r.pct !== 100 ? ` <span class="sub2">${r.pct}%</span>` : ''}</td><td class="num"><b>${fmt(r.split)}</b></td>
-    <td class="num">${r.b === 'run' ? `${fmt(r.perFull)} /km` : fmt(r.perFull)}</td><td class="num">${vs(r)}</td><td class="num">${fmt(r.to)}</td></tr>`).join('')
+    <td class="num">${r.rm ? '–' : r.b === 'run' ? `${fmt(r.perFull)} /km` : fmt(r.perFull)}</td><td class="num">${vs(r)}</td><td class="num">${fmt(r.to)}</td></tr>`).join('')
     + (M.partial ? `<tr class="partial"><td class="num">–</td><td><span class="who"><i style="background:${BLOCK_COLORS[M.partial.b]}"></i>${M.partial.b === 'run' ? 'Run' : BLOCK[M.partial.b].name}</span> <span class="badge">partial</span></td><td class="num">–</td><td class="num"><b>${fmt(M.partial.split)}</b></td><td class="num">–</td><td class="num"><span class="sub2">not compared</span></td><td class="num">${fmt(M.partial.to)}</td></tr>` : '');
   const srcText = proj ? [proj.today ? `${proj.today} today` : '', proj.avg ? `${proj.avg} your avg` : '', proj.typical ? `${proj.typical} typical` : ''].filter(Boolean).join(' · ') : '';
   $app.innerHTML = `<div class="page results">
@@ -4090,7 +4140,7 @@ function tResultPage(W, btns, list) {
     </div>
     ${W.stop ? `<section class="card stopnote"><h2>${W.stop.ext ? 'Extended' : W.stop.open ? 'Open ended' : 'Stopped early'}</h2><p class="hint">${W.stop.open ? 'Set up open ended and finished from the athlete menu' : `Planned: <b>${esc(W.stop.planned || '')}</b>${W.stop.ext ? ', extended during the workout (open ended from then on)' : ''}`}. Recorded as the workout actually completed: <b>${tPlanLabel(p)} · ${tPlanText(p)}</b>${M.partial ? `, plus a partial <b>${M.partial.b === 'run' ? 'Run' : BLOCK[M.partial.b].name}</b> (${fmt(M.partial.split)}). The total includes the partial block, so this result isn't ranked with other ${tPlanLabel(p)} workouts; its completed segments still count for station and run stats` : `, ended at the last completed segment, so it's compared with other ${tPlanLabel(p)} workouts`}.</p></section>` : ''}
     ${S.length ? `<section class="card"><h2>Segments</h2><p class="hint">In the order they were done. Each split runs from the previous tap (or Start), so it includes the transition.${pbs ? ` <b>${pbs} PB${pbs === 1 ? '' : 's'}</b> in this workout.` : ''}</p>
-      <div class="pj-strip tstrip">${S.map(r => `<span style="--c:${BLOCK_COLORS[r.b]};flex:${r.split}" title="${r.b === 'run' ? 'Run ' + r.k : BLOCK[r.b].name} ${fmt(r.split)}">${r.b === 'run' ? 'R' + r.k : BLOCK[r.b].abbr}</span>`).join('')}${M.partial ? `<span class="pj-dash" style="--c:${BLOCK_COLORS[M.partial.b]};flex:${M.partial.split}" title="${BLOCK[M.partial.b].name}, partial ${fmt(M.partial.split)}">${BLOCK[M.partial.b].abbr}</span>` : ''}</div>
+      <div class="pj-strip tstrip">${S.map(r => `<span style="--c:${r.rm ? T_RM_COLOR[r.rm] : BLOCK_COLORS[r.b]};flex:${r.split}" title="${r.b === 'run' ? 'Run ' + r.k + (r.rm ? ' · ' + r.amount : '') : BLOCK[r.b].name} ${fmt(r.split)}">${r.rm ? T_RM_ABBR[r.rm] : r.b === 'run' ? 'R' + r.k : BLOCK[r.b].abbr}</span>`).join('')}${M.partial ? `<span class="pj-dash" style="--c:${BLOCK_COLORS[M.partial.b]};flex:${M.partial.split}" title="${BLOCK[M.partial.b].name}, partial ${fmt(M.partial.split)}">${BLOCK[M.partial.b].abbr}</span>` : ''}</div>
       <div class="tablewrap" style="margin-top:12px"><table><thead><tr><th class="num">#</th><th>Segment</th><th class="num">Volume</th><th class="num">Split</th><th class="num">Per full volume</th><th class="num">vs your best</th><th class="num">Clock</th></tr></thead><tbody>${segRows}</tbody></table></div></section>` : ''}
     ${tRunsCard(W, M, list)}
     ${proj ? tProjCard(W, M, p, proj, best) : ''}
@@ -4169,7 +4219,7 @@ function tCsv(a) {
   const q = v => { v = String(v); return /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
   const sec = ms => ms == null ? '' : (Math.floor(ms / 100) / 10).toFixed(1);
   const rows = [['press', 'athlete', 'block', 'segment', 'block_number', 'amount', 'volume_pct', 'timestamp', 'elapsed', 'elapsed_seconds', 'split', 'split_seconds', 'per_full_volume', 'per_full_volume_seconds']];
-  S.forEach(r => rows.push([r.n, a.name, BLOCK[r.b].name, r.b === 'run' ? `Run ${r.k}` : BLOCK[r.b].name, r.k, r.amount, r.pct, new Date(r.t).toISOString(),
+  S.forEach(r => rows.push([r.n, a.name, r.rm ? T_RM_NAME[r.rm] : BLOCK[r.b].name, r.b === 'run' ? `Run ${r.k}` : BLOCK[r.b].name, r.k, r.amount, r.pct, new Date(r.t).toISOString(),
     fmt(r.to, true), sec(r.to), fmt(r.split, true), sec(r.split), fmt(r.perFull, true), sec(r.perFull)]));
   const total = a.end ? a.end - a.start : null;
   rows.push([]);
@@ -4182,6 +4232,7 @@ function tCsv(a) {
   rows.push(['workout', tPlanLabel(p)]);
   rows.push(['runs', p.runs]);
   rows.push(['run_distance_m', p.dist]);
+  if (tModes(p).some(m => m.k !== 'run')) rows.push(['run_modes', tModes(p).map(m => `${m.label} ${m.k === 'run' ? p.dist + ' m' : tRmAmt(m.amt)}`).join('; ')]);
   rows.push(['stations', T_STATIONS.filter(k => p.st[k]).map(k => `${BLOCK[k].name} ${p.st[k]}%${tCnt(p, k) > 1 ? ' x' + tCnt(p, k) : ''}`).join('; ') || 'none']);
   rows.push(['order', p.order === 'any' ? 'any' : p.seq.map(s => (s.b === 'run' ? 'Run' : BLOCK[s.b].name)).join('; ')]);
   rows.push(['segments_total', tPlanTotal(p)]);
@@ -4292,7 +4343,10 @@ function parseTimerRecord(logRows, head, kv, file) {
   const isD = g('event_type').toLowerCase() === 'hyrox-timer-doubles';
   const team = isD ? [g('partner_1') || 'Partner 1', g('partner_2') || 'Partner 2'] : null;
   const name = isD ? `${team[0]} & ${team[1]}` : g('athlete') || ((logRows[0] || [])[iA] || '').trim() || 'Athlete';
-  const taps = logRows.map(r => ({ t: Date.parse(r[iT]), b: BLOCK_BY_NAME[(r[iB] || '').trim().toLowerCase()] }));
+  const iAm = head.indexOf('amount'), rmOf = { treadmill: 'tread', bike: 'bike' };
+  const raOf = txt => { const t = String(txt || '').toLowerCase(); let m = t.match(/(\d+)\s*min/); if (m) return 'm' + m[1]; m = t.match(/([\d.]+)\s*km/); if (m) return Math.round(+m[1] * 1000); m = t.match(/(\d+)\s*m\b/); return m ? +m[1] : 1000; };
+  const taps = logRows.map(r => { const nm = (r[iB] || '').trim().toLowerCase(), rm = rmOf[nm];
+    return rm ? { t: Date.parse(r[iT]), b: 'run', rm, ra: raOf(r[iAm]) } : { t: Date.parse(r[iT]), b: BLOCK_BY_NAME[nm] }; });
   const bad = taps.findIndex(x => isNaN(x.t) || !x.b);
   if (bad >= 0) throw new Error(`unreadable row ${bad + 2}`);
   taps.sort((a, b) => a.t - b.t);
@@ -4302,6 +4356,7 @@ function parseTimerRecord(logRows, head, kv, file) {
   taps.forEach(x => { if (x.b !== 'run' && !st[x.b]) st[x.b] = 100; }); // a hand-edited file: keep every logged segment
   T_STATIONS.forEach(k => { const n = taps.filter(x => x.b === k).length; if (n > (cnt[k] || 1)) cnt[k] = n; });
   const plan = { runs: Math.max(Number(g('runs')) || 0, taps.filter(x => x.b === 'run').length), dist: Number(g('run_distance_m')) || 1000, st, cnt, order: 'planned' };
+  if (g('run_modes')) { const rm = {}; g('run_modes').split(';').forEach(s2 => { const m = s2.trim().match(/^(run|treadmill|bike)\s+(.*)$/i); if (!m) return; const k = m[1].toLowerCase() === 'run' ? 'run' : rmOf[m[1].toLowerCase()]; rm[k] = k === 'run' ? true : raOf(m[2]); }); if (Object.keys(rm).length) plan.rm = rm; }
   const ord = g('order').toLowerCase();
   const seq = ord === 'any' ? [] : ord.split(';').map(s => BLOCK_BY_NAME[s.trim()]).filter(Boolean).map(b => ({ b }));
   if (ord === 'any') plan.order = 'any';
@@ -4334,14 +4389,14 @@ const tmCache = new WeakMap();
 function tM(W) {
   if (W.taps && tmCache.has(W)) return tmCache.get(W);
   const S = tSegments(W), p = tEffPlan(W);
-  const runs = S.filter(r => r.b === 'run'), sts = S.filter(r => r.b !== 'run');
+  const runs = S.filter(r => r.b === 'run' && !r.rm), sts = S.filter(r => r.b !== 'run'), rep = S.filter(r => r.rm), tag = tRepTag(S); // treadmill / bike runs: not in run stats
   const end = W.end || (S.length ? S[S.length - 1].t : W.start);
   const M = {
     S, runs, sts, total: end - W.start, finished: !!W.end && S.length >= tPlanTotal(p),
     runPace: runs.length ? runs.reduce((s, r) => s + r.perFull, 0) / runs.length : null,
     bestRun: runs.length ? runs.reduce((m, r) => (r.perFull < m.perFull ? r : m)) : null,
-    stTime: sts.reduce((s, r) => s + r.split, 0), vol: tVolume(p), km: (runs.length * p.dist) / 1000,
-    plan: p, sig: W.stop && W.stop.partial ? tPlanSig(p, W.division).replace(' · ', ' + partial · ') : tPlanSig(p, W.division), key: tKey(W), // "Front 4 + partial · …": never ranked with clean Front 4s
+    stTime: sts.reduce((s, r) => s + r.split, 0), vol: Math.max(0, tVolume(p) - 0.5 * ((rep.length * p.dist) / 1000 / 8)), km: (runs.length * p.dist) / 1000, rep, tag, // only outdoor runs count as run volume
+    plan: p, sig: W.stop && W.stop.partial ? tPlanSig(p, W.division, tag).replace(' · ', ' + partial · ') : tPlanSig(p, W.division, tag), key: tKey(W), // "Front 4 + partial · …": never ranked with clean Front 4s; "Front 4 (2 Bike 4 min) · …" apart too
   };
   // Finished early with a partial block: its time is in the total, but it's not a completed segment
   const part = W.stop && W.stop.partial, lastT = S.length ? S[S.length - 1].t : W.start;
@@ -4353,7 +4408,7 @@ function tM(W) {
 /** Per athlete, the average split per full volume of each station over their finished workouts (optionally leaving one out). */
 function tAvgIndex(list) {
   const idx = {};
-  list.forEach(W => { const M = tM(W); if (M.finished) M.sts.forEach(r => (idx[M.key] = idx[M.key] || []).push({ s: W.start, b: r.b, v: r.perFull })); });
+  list.forEach(W => { const M = tM(W); if (M.finished) [...M.sts, ...M.runs].forEach(r => (idx[M.key] = idx[M.key] || []).push({ s: W.start, b: r.b, v: r.perFull })); });
   return (key, excl) => {
     const acc = {};
     (idx[key] || []).forEach(x => { if (x.s !== excl) (acc[x.b] = acc[x.b] || []).push(x.v); });
@@ -4372,9 +4427,11 @@ function tProjRuns(M) {
 /** Projected full Hyrox from parts: 8 runs from today (with today's fade, see tProjRuns); stations done today scaled to 100%; the rest from
  *  the athlete's own averages, else typical. */
 function tProject(M, avgs) {
-  if (M.runPace == null) return null;
-  const pr = tProjRuns(M), runMs = pr.runs.reduce((s, x) => s + x, 0);
-  const parts = [{ b: 'run', ms: runMs, runs: pr.runs, fade: pr.fade, perRun: pr.perRun, label: `Runs 8 km @ ${fmt(runMs / 8)}`, src: 'today' }];
+  // every run on a treadmill or bike: the runs come from the athlete's own average outdoor pace
+  const fromAvg = M.runPace == null && M.rep && M.rep.length && avgs.run;
+  if (M.runPace == null && !fromAvg) return null;
+  const pr = fromAvg ? { runs: Array(8).fill(avgs.run.avg), fade: false } : tProjRuns(M), runMs = pr.runs.reduce((s, x) => s + x, 0);
+  const parts = [{ b: 'run', ms: runMs, runs: pr.runs, fade: pr.fade, perRun: pr.perRun, label: `Runs 8 km @ ${fmt(runMs / 8)}`, src: fromAvg ? 'avg' : 'today', ...(fromAvg ? { n: avgs.run.n } : {}) }];
   T_STATIONS.forEach(k => {
     const mine = M.sts.filter(r => r.b === k);
     if (mine.length) parts.push({ b: k, ms: mine.reduce((s, r) => s + r.perFull, 0) / mine.length, src: 'today' });
@@ -4391,7 +4448,7 @@ function tBestBefore(list, W) {
   list.forEach(X => {
     if (tKey(X) !== k || X.start >= W.start) return;
     const M = tM(X); if (!M.finished) return;
-    M.S.forEach(r => { const key = tBestKey(r, X.plan); if (best[key] == null || r.perFull < best[key]) best[key] = r.perFull; });
+    M.S.forEach(r => { if (r.rm) return; const key = tBestKey(r, X.plan); if (best[key] == null || r.perFull < best[key]) best[key] = r.perFull; });
   });
   return best;
 }
@@ -4411,7 +4468,7 @@ function tStatsAll(cat = 'timer') {
 }
 const tWho = P => `<span class="who"><i style="background:${P.color}"></i>${esc(P.name)}</span>`;
 const tWDate = W => `${evDate(W)} <span class="sub2">${evTime(W)}</span>`;
-const tBadges = W => `${W.stop ? `<span class="badge" title="Planned: ${esc(W.stop.planned || '')}">${W.stop.ext ? 'Extended' : W.stop.open ? 'Open ended' : 'Stopped early'}${W.stop.partial ? ' + partial' : ''}</span>` : ''}${W.unsaved ? '<span class="badge" title="Finished on this device; its CSV is not in records/ yet">Not uploaded</span>' : ''}${W.source === 'local' ? '<span class="badge">Opened file</span>' : ''}${tM(W).finished ? '' : '<span class="badge">Unfinished</span>'}`;
+const tBadges = W => `${tM(W).tag ? `<span class="badge" title="Runs done on a treadmill or bike (not in run stats)">${esc(tM(W).tag)}</span> ` : ''}${W.stop ? `<span class="badge" title="Planned: ${esc(W.stop.planned || '')}">${W.stop.ext ? 'Extended' : W.stop.open ? 'Open ended' : 'Stopped early'}${W.stop.partial ? ' + partial' : ''}</span>` : ''}${W.unsaved ? '<span class="badge" title="Finished on this device; its CSV is not in records/ yet">Not uploaded</span>' : ''}${W.source === 'local' ? '<span class="badge">Opened file</span>' : ''}${tM(W).finished ? '' : '<span class="badge">Unfinished</span>'}`;
 const tPace = v => (v == null ? '–' : `${fmt(v)} <span class="sub2">/km</span>`);
 const avgOf = l => (l.length ? l.reduce((s, v) => s + v, 0) / l.length : null);
 
