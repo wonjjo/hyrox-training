@@ -80,6 +80,13 @@
   .setsheet .ts2-tile .ts2-ctl { display: flex; gap: 8px; align-items: center; }
   .trcount { display: inline-flex; align-items: center; gap: 10px; } .trcount .lbl { color: var(--text-muted); font-size: 13px; font-weight: 600; } .trcount b { min-width: 26px; text-align: center; font-size: 18px; }
   .trpick { display: grid; gap: 10px; }
+  .rpover { position: absolute; inset: 0; z-index: 8; display: grid; place-items: center; padding: 10px; border-radius: inherit; background: rgba(8, 8, 8, 0.94); box-shadow: inset 0 0 0 2px var(--accent); }
+  .rpover.col { position: absolute; inset: auto; border-radius: 14px; }
+  .rpbox { width: 100%; max-width: 460px; display: flex; flex-direction: column; gap: 8px; }
+  .rph { font-size: 18px; font-weight: 800; } .rpsub { font-size: 13px; color: var(--text-muted); margin-top: -4px; }
+  .rpgrid { grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); }
+  .rpgrid .ts2-opt { min-height: 96px; font-size: 18px; } .rpgrid .ic { width: 32px; height: 32px; }
+  .rpover .trcancel { margin-top: 2px; height: 46px; }
   .trpick .ts2-opt { min-height: 88px; font-size: 21px; font-weight: 800; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
   .trpick .ts2-opt small { font-size: 14px; font-weight: 600; opacity: .8; }
   .trpick .ic { display: block; width: 40px; height: 40px; margin-bottom: 4px; } .trpick .ic svg { width: 100%; height: 100%; }
@@ -2109,7 +2116,7 @@ function bdDone(m, pick) {
     const ms = tModes({ rm: RMODES, dist: BLK.run.a }), t0 = Date.now();
     if (ms.length === 1) return bdDone(m, { t: t0, m: ms[0] });
     const done = ev.log.filter(e => e.m === m && e.b === 'run').length;
-    return tRunPick({ name: names[m], lastRm: (ev.lastRm || {})[m] }, done + 1, t0 - ev.bd.drawn[m], ms, mm => bdDone(m, { t: t0, m: mm }));
+    return tRunPick({ name: names[m], lastRm: (ev.lastRm || {})[m] }, done + 1, t0 - ev.bd.drawn[m], ms, mm => bdDone(m, { t: t0, m: mm }), 'shf:' + m);
   }
   const before = bdSnap(), now = pick ? pick.t : Date.now(), b = ev.bd.decks[m].shift();
   const entry = { t: now, m, b };
@@ -3756,10 +3763,38 @@ function tTap(id, b) {
   if (b !== 'run') return log(null);
   const ms = tModes(a.plan);
   if (ms.length === 1) return log(ms[0]);
-  tRunPick(a, (P.done.run || 0) + 1, now - prevT, ms, log); // which was it? (timed at the tap)
+  tRunPick(a, (P.done.run || 0) + 1, now - prevT, ms, log, 'sim:' + id); // which was it? (timed at the tap), over this athlete's column
 }
 /** After a Run tap with more than one run mode: which was it? The last one this athlete did is highlighted. Cancel logs nothing. */
-function tRunPick(a, n, split, ms, done) {
+/* Run / Treadmill / Bike question anchored to one athlete (over their Shuffle card or their Sim column), so the rest of the board
+   stays usable. Kept in RP (by 'shf:<m>' or 'sim:<id>') and drawn again after every render. */
+const RP = {};
+function rpHTML(key) {
+  const q = RP[key];
+  return `<div class="rpbox"><div class="rph">Run ${q.n} done: which was it?</div><div class="rpsub">${esc(q.name)} · ${fmt(q.split)} · timed at the tap</div>
+    <div class="trpick rpgrid">${q.ms.map(m => `<button class="ts2-opt ${m.k === q.last ? 'on' : ''}" data-rpk="${key}" data-rm="${m.k}"><span class="ic">${T_RM_ICON[m.k]}</span>${m.label}<small>${tRmAmt(m.amt)}</small></button>`).join('')}</div>
+    <button class="btn ghost trcancel" data-rpk="${key}" data-rpx="1">Cancel · not logged</button></div>`;
+}
+function rpMount() {
+  Object.keys(RP).forEach(key => {
+    document.querySelectorAll(`.rpover[data-key="${key}"]`).forEach(e => e.remove());
+    const [kind, id] = key.split(':');
+    if (kind === 'shf') { const c = $app.querySelector(`.bdcard[data-m="${id}"]`); if (c) c.insertAdjacentHTML('beforeend', `<div class="rpover" data-key="${key}">${rpHTML(key)}</div>`); }
+    if (kind === 'sim') { // laid over the athlete's column (positioned, not a grid item, so the board's cells don't move)
+      const g = $app.querySelector('.tboard'), i = tb.athletes.findIndex(a => a.id === id), hd = g && g.querySelectorAll('.tath')[i];
+      if (hd) { g.style.position = 'relative'; g.insertAdjacentHTML('beforeend', `<div class="rpover col" data-key="${key}" style="left:${hd.offsetLeft}px;width:${hd.offsetWidth}px;top:${hd.offsetTop}px;bottom:0">${rpHTML(key)}</div>`); } }
+  });
+}
+document.addEventListener('click', e => {
+  const bt = e.target.closest('[data-rpk]'); if (!bt) return;
+  e.stopPropagation(); e.preventDefault();
+  const key = bt.dataset.rpk, q = RP[key]; if (!q) return;
+  delete RP[key];
+  if (bt.dataset.rpx) { render(); return; }
+  q.done(q.ms.find(m => m.k === bt.dataset.rm));
+}, true);
+function tRunPick(a, n, split, ms, done, key) {
+  if (key) { RP[key] = { n, split, ms, done, name: a.name, last: ms.some(m => m.k === a.lastRm) ? a.lastRm : ms[0].k }; render(); return; }
   const last = ms.some(m => m.k === a.lastRm) ? a.lastRm : ms[0].k;
   modal(`<h2>Run ${n} done: which was it?</h2><p class="sub2" style="margin:-4px 0 14px">${esc(a.name)} · ${fmt(split)} · timed at the tap</p>
     <div class="trpick" style="grid-template-columns:repeat(${ms.length}, 1fr)">${ms.map(m => `<button class="ts2-opt ${m.k === last ? 'on' : ''}" data-rm="${m.k}"><span class="ic">${T_RM_ICON[m.k]}</span>${m.label}<small>${tRmAmt(m.amt)}</small></button>`).join('')}</div>
@@ -4881,7 +4916,8 @@ function tForget() {
 }
 
 /* ================= Router & events ================= */
-function render() {
+function render() { renderInner(); if (Object.keys(RP).length) rpMount(); }
+function renderInner() {
   upKick(); // auto-upload anything that just finished (no-op without a token)
   if (view === 'setup') renderSetup();
   else if (view === 'home') renderHome();
