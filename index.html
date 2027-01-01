@@ -3892,7 +3892,7 @@ function tAddSheet(doubles = false, edit = null) {
       </div></div>` : `<div class="ts2-body"><div class="ts2-left">
       <div class="ts2-head"><h3>Runs</h3><span class="ts2-step trcount"><span class="lbl">Count</span><button data-r="-1" ${p.runs > 0 ? '' : 'disabled'} aria-label="Fewer runs">−</button><b>${p.runs}</b><button data-r="1" ${p.runs < 16 ? '' : 'disabled'} aria-label="More runs">+</button></span></div>
       ${tRunModeTiles(p)}
-      ${tModes(p).length > 1 ? `<p class="ts2-hint">Each run can be any of the ones ticked: the board asks which after the Run tap.</p>` : ''}
+      <p class="ts2-hint">Each run can be any of the ones ticked. With more than one ticked, the board asks which after the Run tap.</p>
       <div class="ts2-head"><h3>Stations</h3>
         <label class="sel inline"><span>All stations</span><select data-ts="all">${opt('', pcts.length === 1 ? 'Mixed' : 'Mixed', pcts.length !== 1)}${T_PCTS.map(v => opt(v, v + '%', pcts.length === 1 && pcts[0] === v)).join('')}</select></label></div>
       <div class="ts2-tiles">${T_STATIONS.map(k => { const on = !!p.st[k], c = tCnt(p, k); return `<div class="ts2-tile ${on ? '' : 'off'}">
