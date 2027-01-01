@@ -1984,10 +1984,10 @@ function renderBdSetup(d, locked) {
         <p class="note">A pass puts the block back into the athlete's own hidden list at a random later spot and draws the next one.</p>
         <div class="bdopts">
           <div class="bdo-full"><div class="ts2-lab">Runs</div><div class="ts2-btnrow"><button class="ts2-opt ${draft.bdEvenRuns ? '' : 'on'}" data-act="bdEvenRuns" data-v="0" ${locked ? 'disabled' : ''}>Like any block<small>runs dealt at random</small></button><button class="ts2-opt ${draft.bdEvenRuns ? 'on' : ''}" data-act="bdEvenRuns" data-v="1" ${locked ? 'disabled' : ''}>Even runs<small>split evenly, at most 1 apart</small></button></div></div>
-          <label class="sel"><span>Same block in a row</span><select data-cfg="bdMaxRow" ${locked ? 'disabled' : ''}>
-            ${BD_ROW_OPTS.map(([v, l]) => `<option value="${v}" ${String(draft.bdMaxRow) === v ? 'selected' : ''}>${v === 'unl' ? l : `At most ${l}`}</option>`).join('')}</select></label>
+          <div><div class="ts2-lab">Most of the same block in a row</div>
+          <div class="cdstep"><button class="btn ghost" data-act="bdRowStep" data-d="-1" ${locked || String(draft.bdMaxRow) === '1' ? 'disabled' : ''} aria-label="Fewer in a row">−</button><b style="min-width:96px">${String(draft.bdMaxRow) === 'unl' ? 'Unlimited' : draft.bdMaxRow}</b><button class="btn ghost" data-act="bdRowStep" data-d="1" ${locked || String(draft.bdMaxRow) === 'unl' ? 'disabled' : ''} aria-label="More in a row">+</button></div></div>
           <div><div class="ts2-lab">Minimum of each block per athlete</div>
-          <div class="cdstep"><button class="btn ghost" data-act="bdMinStep" data-d="-1" ${locked || String(draft.bdMinEach) === '0' ? 'disabled' : ''} aria-label="Lower minimum">−</button><b style="min-width:96px">${String(draft.bdMinEach) === '0' ? 'None' : `At least ${draft.bdMinEach}`}</b><button class="btn ghost" data-act="bdMinStep" data-d="1" ${locked || String(draft.bdMinEach) === '4' ? 'disabled' : ''} aria-label="Higher minimum">+</button></div></div>
+          <div class="cdstep"><button class="btn ghost" data-act="bdMinStep" data-d="-1" ${locked || String(draft.bdMinEach) === '0' ? 'disabled' : ''} aria-label="Lower minimum">−</button><b style="min-width:96px">${String(draft.bdMinEach) === '0' ? 'None' : draft.bdMinEach}</b><button class="btn ghost" data-act="bdMinStep" data-d="1" ${locked || String(draft.bdMinEach) === '4' ? 'disabled' : ''} aria-label="Higher minimum">+</button></div></div>
         </div>
         <p class="note">${BD_SHARED_SLED ? 'One sled is shared by push and pull: a Sled Pull that comes up while any Sled Push is still hidden is swapped for one of those pushes (from the athlete\'s own list first), so every push is done before the pulls. ' : ''}A card whose equipment is all in use is passed automatically, without using one of the athlete's passes.</p>
       </div>
@@ -4991,6 +4991,7 @@ $app.addEventListener('click', e => {
     case 'bdRedeal': captureDraftNames(); draft.bdDeal = null; renderSetup(); break;
     case 'bdEvenRuns': captureDraftNames(); draft.bdEvenRuns = b.dataset.v != null ? b.dataset.v === '1' : !draft.bdEvenRuns; renderSetup(); break;
     case 'bdPassStep': { captureDraftNames(); const L = BD_PASS_STEPS, i = L.indexOf(String(draft.bdPasses)); draft.bdPasses = L[Math.max(0, Math.min(L.length - 1, (i < 0 ? L.length - 1 : i) + +b.dataset.d))]; renderSetup(); break; }
+    case 'bdRowStep': { captureDraftNames(); const L = BD_ROW_OPTS.map(x => x[0]), i = L.indexOf(String(draft.bdMaxRow)); draft.bdMaxRow = L[Math.max(0, Math.min(L.length - 1, (i < 0 ? L.length - 1 : i) + +b.dataset.d))]; renderSetup(); break; }
     case 'bdMinStep': { captureDraftNames(); draft.bdMinEach = String(Math.max(0, Math.min(4, (+draft.bdMinEach || 0) + +b.dataset.d))); renderSetup(); break; }
     case 'bdPeek': bdPeek(); break;
     case 'bdDone': bdDoneTap(+b.dataset.m); break;
