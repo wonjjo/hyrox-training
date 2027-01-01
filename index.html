@@ -830,7 +830,8 @@
   }
   /* Phones in portrait: the Scramble and Shuffle boards keep their iPad-portrait layout at a set width and scroll sideways
      (like Sim), filling the screen's height, instead of squeezing every column into the phone's width. */
-  .row .bname .bshort, .tlab .bshort { display: none; }
+  .row .bname .bshort, .tlab .bshort, .tlab .babbr { display: none; }
+  .tboard.d4 .tlab .bfull, .tboard.d6 .tlab .bfull, .tboard.d4 .tlab .bshort, .tboard.d6 .tlab .bshort { display: none !important; } .tboard.d4 .tlab .babbr, .tboard.d6 .tlab .babbr { display: inline; } /* 4+ athletes: Shuffle's short labels (RUN, SKI, PUSH …) */
   /* Phones in landscape (short screens): the same idea turned 90°. Every board keeps at least a phone-upright height and scrolls
      up and down, instead of squeezing nine station rows into ~390 px. A phone held upright is taller than this, so it still fits. */
   @media (max-height: 500px) { .event, .bdboard, .tpage { min-height: 620px; } .tlab { font-size: 17px; } }
@@ -4089,7 +4090,7 @@ function renderTimer() {
   });
   for (let k = n; k < slots; k++) h += `<div class="tph" style="grid-column:${k + 2};grid-row:1 / span 10"><button data-tact="add">+ Add athletes</button><span class="sm">singles or a doubles team</span></div>`;
   BLOCKS.forEach(b => {
-    h += `<div class="tlab"><span class="bfull">${b.name}</span><span class="bshort">${BLOCK_SHORT[b.key] || b.name}</span></div>`;
+    h += `<div class="tlab"><span class="bfull">${b.name}</span><span class="bshort">${BLOCK_SHORT[b.key] || b.name}</span><span class="babbr">${b.abbr}</span></div>`;
     A.forEach(a => {
       const P = tProgress(a), pl = P.planned[b.key] || 0, dn = P.done[b.key] || 0;
       const live = a.start && !a.end;
