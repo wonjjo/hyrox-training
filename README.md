@@ -48,7 +48,16 @@ Equipment is up to the athletes in Scramble; the app doesn't track it (Shuffle d
   - **n not uploaded** appears on the button when finished events or workouts on this device aren't in `records/` yet. On Sim data it opens the Workouts list filtered to them.
 - Home is also in the ••• menu, and it's the back button from Event Data and from a finished event's results.
 
-**Setup** (Home → Event setup & names, or ••• menu)
+**Scramble setup (new, Jan 1, 2027)** — laid out like Sim's Add athletes:
+- **Athletes:** a name box per athlete (in their color) with **✕** to remove, and **+ Athlete** under the list (2–8). Names are optional (blank = "Athlete 1"…).
+- **Preset · per athlete:** **0.5x Hyrox**, **1x Hyrox**, **0.5x Hyrox, 0.25x Runs**, **1x Hyrox, 0.5x Runs** (runs at half the station amount), or **Custom**. With 4 athletes, 0.5x Hyrox = 2 Hyrox for the team: 16 × 1 km runs, 8 × 25% SkiErg, … A preset rescales when athletes are added or removed.
+- **Division:** Men's Open, Men's Pro, Women's Open, Women's Pro (older events with Open / Pro read as Men's). **Countdown** as in Sim.
+- **Runs:** **Count** (− / +) and **Run / Treadmill / Bike** rows as in Sim; the Run dropdown sets the **block size** (2 km … 200 m). Treadmill and Bike: a distance or **Time**. With more than one ticked, a Run tap on the board asks **which was it?** (with whose block it is, the athlete's last choice highlighted, timed at the tap); treadmill and bike runs are logged (CSV `run_mode` column) and left out of run stats.
+- **Stations:** per station a **%** of a full Hyrox station as the block size (SkiErg, RowErg, Sled Push, Sled Pull, BBJ: 25/50/75/100; Farmers, Lunges: 20/40/60/80/100; Wall Balls: 20/25/50/75/100; standard blocks are 25% or 20%) and **− / +** for the number of blocks; a station can be ticked off.
+- **Presets by volume:** a setup counts as a preset when **every block type's total volume** matches it (32 × 500 m runs = 16 × 1 km; 4 × 50% SkiErg = 8 × 25%); moving volume between stations, ticking Treadmill or Bike, or tapping Custom makes it **Custom**. There's no Order section.
+- The event's **Hyrox** (for solo-equivalent, time per Hyrox…) is the work actually done, weighted by typical block times. The CSV adds `block_sizes`, `preset` and `run_modes` rows; older files read as standard blocks.
+
+**Setup** (Home → Event setup & names, or ••• menu; the notes below now describe Shuffle's setup, which gets the same redesign next)
 - Opens as a **sheet over the event board** (over Home after a finished event, since that's where Save and Cancel go), like Sim's Add athletes. The board shows faintly behind it and its clock keeps running mid-event. The sheet scrolls on its own, and a bar pinned to its bottom keeps **Cancel** and **Save** in view, with a summary (athletes · Hyrox · division · blocks, and "Re-deal before saving" for a Shuffle whose deal is out of date). The scroll position stays put as settings change.
 - Choose the number of **athletes** (2–8), **Hyrox** (0.5×–8×) and **division** (**Open** or **Pro**, default Open) from the drop-downs. The screen shows the total blocks, the blocks of each type with what one block is (for example, "1 km per block"), and the Hyrox per athlete. The event screen shows only the block names, to keep it clean.
 - **Countdown** (− / +): how long after Start is tapped the clock starts. Default **0:05**; steps of 1 s up to 0:10, then 0:15, 0:20, 0:25, 0:30, 0:45 and 0:60; **Off** starts the clock at once. Scramble and Shuffle each keep their own setting.

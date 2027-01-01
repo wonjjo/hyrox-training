@@ -72,6 +72,13 @@
   .last b { color: var(--text-primary); }
   .last.pulse { animation: pulse 0.8s ease-out; }
   @keyframes pulse { 0% { color: var(--accent); } 100% { color: var(--text-secondary); } }
+  .scr-ath { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 6px 0 16px; }
+  @media (max-width: 640px) { .scr-ath { grid-template-columns: 1fr; } }
+  .scr-row { display: flex; gap: 8px; align-items: center; } .scr-row .field { flex: 1; margin: 0; }
+  .scr-x { width: 48px; height: 52px; padding: 0; font-size: 18px; flex: none; }
+  .scr-add { grid-column: 1 / -1; height: 52px; border: 2px dashed var(--border) !important; background: none !important; font-weight: 700; }
+  .ts2-lab-sub { font-weight: 500; color: var(--text-muted); }
+  .setsheet .ts2-tile .ts2-ctl { display: flex; gap: 8px; align-items: center; }
   .trcount { display: inline-flex; align-items: center; gap: 10px; } .trcount .lbl { color: var(--text-muted); font-size: 13px; font-weight: 600; } .trcount b { min-width: 26px; text-align: center; font-size: 18px; }
   .trpick { display: grid; gap: 10px; }
   .trpick .ts2-opt { min-height: 88px; font-size: 21px; font-weight: 800; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
@@ -901,9 +908,12 @@ const BLOCKS = [ // perHyrox = blocks in one standard Hyrox (43 in all)
   { key: 'wall',   name: 'Wall Balls',        unit: '20 reps',  perHyrox: 5, abbr: 'WB' },
 ];
 const BLOCK = Object.fromEntries(BLOCKS.map(b => [b.key, b]));
+BLOCK.rrun = { key: 'rrun', name: 'Run (treadmill / bike)', unit: '1 run', abbr: 'TM/BIKE', perHyrox: 0 }; // reports only: a run done on a treadmill or bike
 const BLOCKS_PER_HYROX = BLOCKS.reduce((s, b) => s + b.perHyrox, 0); // 43
 const MAX_ATHLETES = 8, MIN_ATHLETES = 2;
 const DIVISIONS = ['Open', 'Pro'];
+const SCR_DIVS = [['mens-open', "Men's Open"], ['mens-pro', "Men's Pro"], ['womens-open', "Women's Open"], ['womens-pro', "Women's Pro"]]; // Scramble (same keys as Sim)
+const T_DIV_KEYS = SCR_DIVS.map(d => d[0]);
 const HYROX_OPTIONS = Array.from({ length: 16 }, (_, i) => (i + 1) / 2); // 0.5 … 8
 // Validated categorical slots 1–8 (dark): blue, orange, aqua, yellow, magenta, green, violet, red
 const MEMBER_COLORS = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
@@ -940,7 +950,7 @@ function useKind(k) {
   KIND = KINDS[k] ? k : 'scramble';
   KEY_SETTINGS = KINDS[KIND].settings; KEY_EVENT = KINDS[KIND].event;
   settings = load(KEY_SETTINGS) || { athletes: 4, hyrox: 2, division: 'Open', names: padNames(load(KEY_NAMES)) };
-  if (!DIVISIONS.includes(settings.division)) settings.division = 'Open';
+  if (!DIVISIONS.includes(settings.division) && !(KIND === 'scramble' && T_DIV_KEYS.includes(settings.division))) settings.division = KIND === 'scramble' ? 'mens-open' : 'Open';
   settings.names = padNames(settings.names);
   settings.mode = KINDS[KIND].mode;
   names = settings.names;
@@ -962,12 +972,42 @@ const anyEventRunning = () => kindRunning('scramble') || kindRunning('shuffle');
 useKind(kindRunning('shuffle') && !kindRunning('scramble') ? 'shuffle' : 'scramble');
 
 // Active configuration: the event's own (frozen at Start) once it has started, else the saved settings.
-var N, HYROX, TOTAL, DIVISION;
+var N, HYROX, TOTAL, DIVISION, BLK, RMODES;
+/* ---- Scramble block plan: blocks per type with a size (runs: metres; stations: % of a full Hyrox station). ----
+   A setup without its own plan (Shuffle, older settings and events) uses the standard blocks for its Hyrox count. */
+const SCR_STD = { run: 1000, ski: 25, push: 25, pull: 25, bbj: 25, row: 25, farmer: 20, lunge: 20, wall: 20 };
+const SCR_PCTS = { ski: [25, 50, 75, 100], push: [25, 50, 75, 100], pull: [25, 50, 75, 100], bbj: [25, 50, 75, 100], row: [25, 50, 75, 100],
+  farmer: [20, 40, 60, 80, 100], lunge: [20, 40, 60, 80, 100], wall: [20, 25, 50, 75, 100] };
+const SCR_PRESETS = { p05: { label: '0.5x Hyrox', st: 0.5, run: 0.5, sub: 'each: 4 runs · half of every station' },
+  p1: { label: '1x Hyrox', st: 1, run: 1, sub: 'each: 8 runs · every station' },
+  p05r: { label: '0.5x Hyrox, 0.25x Runs', st: 0.5, run: 0.25, sub: 'each: 2 runs · half of every station' },
+  p1r: { label: '1x Hyrox, 0.5x Runs', st: 1, run: 0.5, sub: 'each: 4 runs · every station' } };
+const stdBlocks = H => Object.fromEntries(BLOCKS.map(b => [b.key, { n: blocksFor(b, H), a: SCR_STD[b.key] }]));
+const scrPresetBlocks = (pk, n) => { const P = SCR_PRESETS[pk]; return Object.fromEntries(BLOCKS.map(b => [b.key, { n: blocksFor(b, (b.key === 'run' ? P.run : P.st) * n), a: SCR_STD[b.key] }])); };
+/** A config's block plan (its own, or the standard blocks for its Hyrox). */
+const blocksOf = c => (c && c.blocks ? c.blocks : stdBlocks(c ? c.hyrox ?? c.H : 2));
+/** Volume of one type: runs in metres, stations in % of a full station. */
+const scrVol = x => (x ? x.n * x.a : 0);
+/** The preset a plan matches (every block type's total volume equal, Run only), or null. */
+function scrPresetOf(blocks, n, rm) {
+  if (rm && Object.keys(rm).some(k => k !== 'run')) return null;
+  return Object.keys(SCR_PRESETS).find(pk => { const q = scrPresetBlocks(pk, n); return BLOCKS.every(b => Math.abs(scrVol(blocks[b.key]) - scrVol(q[b.key])) < 1e-6); }) || null;
+}
+/** Hyrox of work in a plan, weighted by the starting block times (1.5x standard ≈ 1.52, as with rounded-up blocks). */
+function scrHyrox(blocks) {
+  const W = b => b.perHyrox * BD_START[b.key], W1 = BLOCKS.reduce((s, b) => s + W(b), 0);
+  return BLOCKS.reduce((s, b) => s + (b.key === 'run' ? scrVol(blocks[b.key]) / 8000 : scrVol(blocks[b.key]) / 100) * W(b), 0) / W1;
+}
+/** What one block of a type is, e.g. "500 m", "250 m", "20 reps". */
+const scrAmt = (k, x) => (k === 'run' ? tAmtText('run', 0, x.a) : k === 'push' || k === 'pull' ? `${+(50 * x.a / 100).toFixed(1)} m` : tAmtText(k, x.a)); // sleds: 12.5 m, not 13
+/** Sim-style division keys; older Scramble setups had Open / Pro (Men's). */
+const scrDiv = d => (!d ? null : d === 'Open' ? 'mens-open' : d === 'Pro' ? 'mens-pro' : d);
 function applyConfig() {
   const c = ev.start ? (ev.cfg || { athletes: 4, hyrox: 2 }) : settings;
   N = c.athletes; HYROX = c.hyrox;
   DIVISION = c.division || null; // null = an event started before divisions were recorded
-  BLOCKS.forEach(b => { b.total = blocksFor(b, HYROX); });
+  BLK = c.blocks || stdBlocks(HYROX); RMODES = c.rm || null;
+  BLOCKS.forEach(b => { b.total = BLK[b.key] ? BLK[b.key].n : 0; });
   TOTAL = BLOCKS.reduce((s, b) => s + b.total, 0);
 }
 applyConfig();
@@ -1067,7 +1107,7 @@ function startTapped() {
 }
 function startEvent(t) {
   const mode = settings.mode === 'blind' ? 'blind' : 'classic';
-  ev = { start: t || Date.now(), end: null, log: [], redo: [], cfg: { athletes: settings.athletes, hyrox: settings.hyrox, division: settings.division, mode } };
+  ev = { start: t || Date.now(), end: null, log: [], redo: [], cfg: { athletes: settings.athletes, hyrox: settings.hyrox, division: settings.division, mode, ...(settings.blocks ? { blocks: settings.blocks, preset: settings.preset || null } : {}), ...(settings.rm ? { rm: settings.rm } : {}) } };
   applyConfig();
   if (mode === 'blind') ev.bd = bdStartState(ev.start);
   save(KEY_EVENT, ev);
@@ -1075,13 +1115,21 @@ function startEvent(t) {
   render();
 }
 
-function press(m, key, btn) {
+function press(m, key, btn, pick) {
   if (!ev.start || ev.end || m >= N) return;
   const blk = BLOCK[key];
   const done = countFor(key);
   if (done >= blk.total) return;
-  const now = Date.now();
-  ev.log.push({ t: now, m, b: key });
+  const now = pick ? pick.t : Date.now();
+  if (key === 'run' && RMODES && !pick) { // Run, Treadmill or Bike: which was it? (timed at the tap; one mode: no question)
+    const ms = tModes({ rm: RMODES, dist: BLK.run.a }), last = (ev.lastRm || {})[m];
+    if (ms.length === 1) return press(m, key, btn, { t: now, m: ms[0] });
+    const prevT = [...ev.log].reverse().find(e => e.m === m); 
+    return tRunPick({ name: names[m], lastRm: last }, done + 1, now - (prevT ? prevT.t : ev.start), ms, mm => press(m, key, btn, { t: now, m: mm }));
+  }
+  const entry = { t: now, m, b: key };
+  if (pick && pick.m) { if (pick.m.k !== 'run') { entry.rm = pick.m.k; entry.ra = pick.m.amt; } ev.lastRm = { ...(ev.lastRm || {}), [m]: pick.m.k }; }
+  ev.log.push(entry);
   ev.redo = []; // a new tap clears anything waiting to be redone
   if (ev.log.length >= TOTAL) ev.end = now;
   save(KEY_EVENT, ev);
@@ -1169,7 +1217,8 @@ function openMenu() {
  */
 function currentData() {
   const blind = ev.cfg && ev.cfg.mode === 'blind' && ev.bd;
-  return { id: 'current', source: 'current', start: ev.start, end: ev.end, log: ev.log, N, H: HYROX, TOTAL, division: DIVISION,
+  const cc = ev.start ? ev.cfg || {} : settings;
+  return { id: 'current', source: 'current', start: ev.start, end: ev.end, log: ev.log, N, H: HYROX, TOTAL, division: DIVISION, ...(cc.blocks ? { blocks: cc.blocks, preset: cc.preset || null } : {}), ...(cc.rm ? { rm: cc.rm } : {}),
     totals: Object.fromEntries(BLOCKS.map(b => [b.key, b.total])), names: ATH().map(i => names[i]), eventType: blind ? 'blind' : 'scramble',
     ...(blind ? { bd: { pts: ev.bd.pts, passes: ev.bd.passes, dealt: ev.bd.dealt, acts: ev.bd.acts } } : {}) };
 }
@@ -1192,7 +1241,7 @@ function enrichedFor(D) {
     typeCount[e.b] = (typeCount[e.b] || 0) + 1;
     if (acts) acts.forEach(a => { if (a.m === e.m && a.t <= e.t && a.t > prev[e.m]) prev[e.m] = a.t; }); // card revealed by a Pass or Claim
     const raw = e.t - prev[e.m];
-    const r = { n: i + 1, t: e.t, m: e.m, b: e.b, typeNo: typeCount[e.b],
+    const r = { n: i + 1, t: e.t, m: e.m, b: e.b, typeNo: typeCount[e.b], ...(e.rm ? { rm: e.rm, ra: e.ra } : {}),
       elapsed: e.t - D.start,   // tap time, ms since Start
       rawSplit: raw, prevT: prev[e.m] };
     if (!D.bd && hasPrev[e.m] && raw < BATCH_MS) cur[e.m].push(r); else cur[e.m] = [r];
@@ -1220,13 +1269,14 @@ function enriched() { return enrichedFor(currentData()); }
 /** The Hyrox of work in an event's setup, counting blocks rounded up at odd half-Hyrox counts (1.5× = 66 blocks, not 64.5).
  *  Weighted by the fixed starting block times (BD_START), so it doesn't shift as records change: 1.5× ≈ 1.52, 2.5× ≈ 2.51, 0.5× ≈ 0.54. */
 function hyroxFull(D) {
+  if (D.blocks) return scrHyrox(D.blocks);
   const BD_W1 = BLOCKS.reduce((s, b) => s + b.perHyrox * BD_START[b.key], 0); // weight of one Hyrox
   const n = BLOCKS.reduce((s, b) => s + blocksFor(b, D.H), 0);
   if (n !== D.TOTAL) return D.H; // a setup that doesn't match today's rounding: as set
   return BLOCKS.reduce((s, b) => s + blocksFor(b, D.H) * BD_START[b.key], 0) / BD_W1;
 }
 /** The stations rounded up in this setup (none at whole Hyrox counts). */
-const roundedUp = D => BLOCKS.filter(b => blocksFor(b, D.H) > b.perHyrox * D.H + 1e-9);
+const roundedUp = D => (D.blocks ? [] : BLOCKS.filter(b => blocksFor(b, D.H) > b.perHyrox * D.H + 1e-9));
 function metricsFor(D, E) {
   const teamTime = (D.end || E[E.length - 1].t) - D.start;
   const hyroxDone = hyroxFull(D) * (E.length / D.TOTAL);   // Hyrox completed (all of it, rounded-up blocks included, when finished)
@@ -1248,7 +1298,7 @@ const analysisCache = new WeakMap();
 /** Full analysis of an event, cached per event object. */
 function analyze(D) {
   if (analysisCache.has(D) && D.source !== 'current') return analysisCache.get(D);
-  const E = enrichedFor(D), dv = divKey(D.division); E.forEach(r => { r.div = dv; });
+  const E = enrichedFor(D), dv = divKey(D.division); E.forEach(r => { r.div = dv; if (r.rm) r.b = 'rrun'; }); // treadmill / bike runs: not runs in any stat
   const A = { D, E, M: E.length ? metricsFor(D, E) : null, finished: !!D.end && E.length >= D.TOTAL && statusOf(D) !== 'dq' };
   analysisCache.set(D, A);
   return A;
@@ -1278,11 +1328,13 @@ function csvFor(D) {
   const E = enrichedFor(D);
   const q = v => { v = String(v); return /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
   const sec = ms => ms == null ? '' : (Math.floor(ms / 100) / 10).toFixed(1);
-  const rows = [['press', 'athlete', 'block', 'block_number', 'block_total', 'timestamp', 'elapsed', 'elapsed_seconds', 'split', 'split_seconds', 'raw_split', 'raw_split_seconds', 'logged_together']];
+  const modes = E.some(r => r.rm) || D.rm;
+  const rows = [['press', 'athlete', 'block', 'block_number', 'block_total', 'timestamp', 'elapsed', 'elapsed_seconds', 'split', 'split_seconds', 'raw_split', 'raw_split_seconds', 'logged_together', ...(modes ? ['run_mode'] : [])]];
   E.forEach(r => {
     const blk = BLOCK[r.b];
     rows.push([r.n, D.names[r.m], blk.name, r.typeNo, D.totals[r.b], new Date(r.t).toISOString(),
-      fmt(r.elapsed, true), sec(r.elapsed), fmt(r.split, true), sec(r.split), fmt(r.rawSplit, true), sec(r.rawSplit), r.batch]);
+      fmt(r.elapsed, true), sec(r.elapsed), fmt(r.split, true), sec(r.split), fmt(r.rawSplit, true), sec(r.rawSplit), r.batch,
+      ...(modes ? [r.rm ? `${T_RM_NAME[r.rm]} ${tRmAmt(r.ra)}` : r.b === 'run' ? 'Run' : ''] : [])]);
   });
   rows.push([]);
   rows.push(['event_type', D.bd ? 'hyrox-shuffle' : 'hyrox-scramble']);
@@ -1294,6 +1346,8 @@ function csvFor(D) {
   rows.push(['division', D.division || 'not recorded']);
   rows.push(['total_blocks', D.TOTAL]);
   rows.push(['blocks_per_type', BLOCKS.map(b => `${b.name} ${D.totals[b.key]}`).join('; ')]);
+  if (D.blocks) { rows.push(['block_sizes', BLOCKS.map(b => `${b.name} ${b.key === 'run' ? D.blocks.run.a + ' m' : D.blocks[b.key].a + '%'}`).join('; ')]); rows.push(['preset', D.preset && SCR_PRESETS[D.preset] ? SCR_PRESETS[D.preset].label : 'Custom']); }
+  if (D.rm) rows.push(['run_modes', tModes({ rm: D.rm, dist: (D.blocks || stdBlocks(D.H)).run.a }).map(m => `${m.label} ${m.k === 'run' ? (D.blocks || stdBlocks(D.H)).run.a + ' m' : tRmAmt(m.amt)}`).join('; ')]);
   rows.push(['athlete_names', D.names.join('; ')]);
   if (D.bd) {
     rows.push(['bd_passes', D.bd.passes === 'unl' ? 'unlimited' : D.bd.passes]);
@@ -1372,7 +1426,7 @@ function parseRecord(text, file) {
   logRows.forEach(r => { const a = (r[iA] || '').trim(); if (a && !nm.some(x => nameKey(x) === nameKey(a))) nm.push(a); });
   const H = Number((kv.hyrox_multiplier || [])[0]) || 2;
   const divRaw = ((kv.division || [])[0] || '').trim().toLowerCase();
-  const division = DIVISIONS.find(d => d.toLowerCase() === divRaw) || null;
+  const division = DIVISIONS.find(d => d.toLowerCase() === divRaw) || (SCR_DIVS.find(([k, l]) => k === divRaw || l.toLowerCase() === divRaw) || [])[0] || null;
   const N = Math.max(Number((kv.athletes || [])[0]) || 0, nm.length);
   while (nm.length < N) nm.push(`Athlete ${nm.length + 1}`);
   const totals = Object.fromEntries(BLOCKS.map(b => [b.key, blocksFor(b, H)]));
@@ -1381,11 +1435,20 @@ function parseRecord(text, file) {
     if (k) totals[k] = +m[2];
   });
   const TOTAL = Number((kv.total_blocks || [])[0]) || BLOCKS.reduce((s, b) => s + totals[b.key], 0);
-  const log = logRows.map(r => ({
+  let blocks = null, preset = null, rm = null;
+  if (kv.block_sizes) { blocks = {}; BLOCKS.forEach(b => { blocks[b.key] = { n: totals[b.key], a: SCR_STD[b.key] }; });
+    kv.block_sizes[0].split(';').forEach(p => { const m = p.trim().match(/^(.*\S)\s+([\d.]+)\s*(m|%)$/); const k = m && BLOCK_BY_NAME[m[1].toLowerCase()]; if (k) blocks[k].a = +m[2]; });
+    const pl = ((kv.preset || [])[0] || '').trim(); preset = Object.keys(SCR_PRESETS).find(k => SCR_PRESETS[k].label === pl) || 'custom'; }
+  const rmOf = { treadmill: 'tread', bike: 'bike' }, raOf = t => { t = String(t || '').toLowerCase(); if (/time/.test(t)) return 'time'; let m = t.match(/([\d.]+)\s*km/); if (m) return Math.round(+m[1] * 1000); m = t.match(/(\d+)\s*m\b/); return m ? +m[1] : 1000; };
+  if (kv.run_modes) { rm = {}; kv.run_modes[0].split(';').forEach(s2 => { const m = s2.trim().match(/^(run|treadmill|bike)\s*(.*)$/i); if (!m) return; const k = m[1].toLowerCase() === 'run' ? 'run' : rmOf[m[1].toLowerCase()]; rm[k] = k === 'run' ? true : raOf(m[2]); }); }
+  const iRm = head.indexOf('run_mode');
+  const log = logRows.map(r => { const e = {
     t: Date.parse(r[iT]),
     m: nm.findIndex(x => nameKey(x) === nameKey(r[iA] || '')),
-    b: BLOCK_BY_NAME[(r[iB] || '').trim().toLowerCase()],
-  }));
+    b: BLOCK_BY_NAME[(r[iB] || '').trim().toLowerCase()] };
+    const mm = iRm >= 0 ? String(r[iRm] || '').trim().match(/^(treadmill|bike)\s*(.*)$/i) : null;
+    if (mm) { e.rm = rmOf[mm[1].toLowerCase()]; e.ra = raOf(mm[2]); }
+    return e; });
   const bad = log.findIndex(e => isNaN(e.t) || e.m < 0 || !e.b);
   if (bad >= 0) throw new Error(`unreadable row ${bad + 2}`);
   log.sort((a, b) => a.t - b.t);
@@ -1408,13 +1471,66 @@ function parseRecord(text, file) {
   const st = ((kv.status || [])[0] || '').trim().toLowerCase();
   const status = st === 'dq' || st === 'partial' ? 'dq' : st === 'adjusted' || st === 'projected' ? 'adjusted' : 'official';
   const note = ((kv.status_note || [])[0] || '').trim();
-  return { id: `r${start}${status === 'official' ? '' : '-' + status}`, source: 'record', file, start, end, log, N, H, TOTAL, totals, names: nm, division, status, note, eventType, ...(bd ? { bd } : {}) };
+  return { id: `r${start}${status === 'official' ? '' : '-' + status}`, source: 'record', file, start, end, log, N, H, TOTAL, totals, names: nm, division, status, note, eventType, ...(blocks ? { blocks, preset } : {}), ...(rm ? { rm } : {}), ...(bd ? { bd } : {}) };
 }
 
 /* ================= Render: setup ================= */
+/** Scramble setup (Add-athletes style): names with + Athlete, per-athlete presets, division, countdown, runs and stations. */
+function scrDraftInit() {
+  if (draft.scr) return;
+  const n = settings.athletes || 4, blocks = settings.blocks ? JSON.parse(JSON.stringify(settings.blocks)) : stdBlocks(settings.hyrox || 2);
+  Object.assign(draft, { scr: true, athletes: n, names: Array.from({ length: n }, (_, i) => names[i] || ''), blocks, rm: settings.rm ? { ...settings.rm } : null,
+    division: scrDiv(settings.division) || 'mens-open', custom: settings.preset === 'custom' });
+}
+function scrSetupHTML(locked) {
+  const d = draft, n = d.athletes, pk = scrPresetOf(d.blocks, n, d.rm), onP = d.custom ? null : pk, dis = locked ? 'disabled' : '';
+  const plan = { rm: d.rm, dist: d.blocks.run.a }, total = BLOCKS.reduce((t, b) => t + d.blocks[b.key].n, 0), hx = scrHyrox(d.blocks);
+  const distOpts = sel => T_RUN_DIST.map(v => `<option value="${v}" ${+sel === v ? 'selected' : ''}>${tAmtText('run', 0, v)}</option>`).join('');
+  const ms = tModes(plan), only = ms.length === 1;
+  const modeTile = ([k, l]) => { const m = ms.find(x => x.k === k), on = !!m, amt = m ? m.amt : d.blocks.run.a;
+    return `<div class="ts2-tile ${on ? '' : 'off'}"><button class="ts2-tg" data-act="scrRm" data-k="${k}" aria-pressed="${on}" ${dis || (on && only ? 'disabled title="At least one is needed"' : '')}><span class="box">${on ? '✓' : ''}</span><span class="nm">${l}<small>${!on ? 'not used' : k === 'run' ? 'outdoors · counts in run stats' : `${tRmAmt(amt)} · not in run stats`}</small></span></button>
+      <div class="ts2-ctl" ${on ? '' : 'hidden'}>${k === 'run' ? `<select data-scra="run" ${dis} aria-label="Run block size">${distOpts(d.blocks.run.a)}</select>`
+        : `<select data-scrrm="${k}" ${dis} aria-label="${l} amount"><optgroup label="Distance">${distOpts(amt)}</optgroup><option value="time" ${amt === 'time' ? 'selected' : ''}>Time</option></select>`}</div></div>`; };
+  const stTile = b => { const x = d.blocks[b.key], on = x.n > 0, v = scrVol(x);
+    return `<div class="ts2-tile ${on ? '' : 'off'}"><button class="ts2-tg" data-act="scrTg" data-k="${b.key}" aria-pressed="${on}" ${dis}><span class="box">${on ? '✓' : ''}</span><span class="nm">${b.name}<small>${on ? `${x.n} × ${scrAmt(b.key, x)} = ${v}% · ${fmtNum(v / 100, 2)} station${v === 100 ? '' : 's'}` : 'not in the event'}</small></span></button>
+      <div class="ts2-ctl" ${on ? '' : 'hidden'}><select data-scra="${b.key}" ${dis} aria-label="${b.name} block size">${SCR_PCTS[b.key].map(v2 => `<option value="${v2}" ${x.a === v2 ? 'selected' : ''}>${v2}%</option>`).join('')}</select>
+        <span class="ts2-step"><button data-act="scrCnt" data-k="${b.key}" data-d="-1" ${!locked && x.n > 1 ? '' : 'disabled'} aria-label="Fewer">−</button><b>×${x.n}</b><button data-act="scrCnt" data-k="${b.key}" data-d="1" ${!locked && x.n < 99 ? '' : 'disabled'} aria-label="More">+</button></span></div></div>`; };
+  return `<div class="ts2-title"><h2>${KINDS[KIND].name} setup</h2></div>
+    ${locked ? '<p class="note">An event is in progress, so only the names can be changed. Reset the event (••• menu) to change the rest.</p>' : ''}
+    <div class="ts2-lab">Athletes</div>
+    <div class="scr-ath">${d.names.slice(0, n).map((v, i) => `<div class="scr-row"><label class="field"><span class="dot" style="background:${MEMBER_COLORS[i]}"></span><input maxlength="14" value="${esc(v)}" data-i="${i}" autocomplete="off" autocapitalize="words" placeholder="Athlete ${i + 1}"></label>
+      <button class="btn ghost scr-x" data-act="scrDel" data-i="${i}" ${locked || n <= MIN_ATHLETES ? 'disabled' : ''} aria-label="Remove ${esc(v || `Athlete ${i + 1}`)}">✕</button></div>`).join('')}
+      <button class="btn ghost scr-add" data-act="scrAdd" ${locked || n >= MAX_ATHLETES ? 'disabled' : ''}>+ Athlete</button></div>
+    <div class="ts2-top">
+      <div class="ts2-lab">Preset <span class="ts2-lab-sub">· per athlete</span></div>
+      <div class="ts2-btngrid">${Object.entries(SCR_PRESETS).map(([k, q]) => `<button class="ts2-opt ${onP === k ? 'on' : ''}" data-act="scrPreset" data-p="${k}" ${dis}>${q.label}<small>${q.sub}</small></button>`).join('')}
+        <button class="ts2-opt custom ${!onP ? 'on' : ''}" data-act="scrPreset" data-p="custom" ${dis}>Custom<small>${!onP ? 'your own settings below' : 'start from these settings'}</small></button></div>
+      <div class="ts2-lab" style="margin-top:14px">Division</div>
+      <div class="ts2-btnrow">${SCR_DIVS.map(([k, l]) => `<button class="ts2-opt sm ${d.division === k ? 'on' : ''}" data-act="scrDiv" data-v="${k}" ${dis}>${l}</button>`).join('')}</div>
+      ${cdStepper(draft.countdown, 'data-act', 'cdStep', true)}
+    </div>
+    <div class="ts2-body"><div class="ts2-left">
+      <div class="ts2-head"><h3>Runs</h3><span class="ts2-step trcount"><span class="lbl">Count</span><button data-act="scrCnt" data-k="run" data-d="-1" ${!locked && d.blocks.run.n > 0 ? '' : 'disabled'} aria-label="Fewer runs">−</button><b>${d.blocks.run.n}</b><button data-act="scrCnt" data-k="run" data-d="1" ${!locked && d.blocks.run.n < 99 ? '' : 'disabled'} aria-label="More runs">+</button></span></div>
+      <div class="ts2-tiles">${T_RM.map(modeTile).join('')}</div>
+      <p class="ts2-hint">${d.blocks.run.n} runs × ${tAmtText('run', 0, d.blocks.run.a)} = ${fmtNum(scrVol(d.blocks.run) / 1000, 1)} km for the team. Each run can be any of the ones ticked. With more than one ticked, the board asks which after the Run tap.</p>
+      <div class="ts2-head"><h3>Stations</h3></div>
+      <div class="ts2-tiles">${BLOCKS.filter(b => b.key !== 'run').map(stTile).join('')}</div>
+    </div></div>`;
+}
 function renderSetup() {
   if (!draft) draft = { athletes: settings.athletes, hyrox: settings.hyrox, division: settings.division, names: [...names] };
   if (draft.countdown === undefined) draft.countdown = cdOf(settings.countdown);
+  if (KIND === 'scramble') {
+    scrDraftInit();
+    const locked = !!ev.start, old0 = $app.querySelector('.setsheet'), top0 = old0 ? old0.scrollTop : 0;
+    if (setupReturn() === 'home') renderHome(); else renderEvent();
+    const pk = scrPresetOf(draft.blocks, draft.athletes, draft.rm), total = BLOCKS.reduce((t, b) => t + draft.blocks[b.key].n, 0), hx = scrHyrox(draft.blocks);
+    $app.insertAdjacentHTML('beforeend', `<div class="scrim setscrim"><div class="tsheet ts2 setsheet" role="dialog" aria-label="Hyrox Scramble setup"><div class="setup">${scrSetupHTML(locked)}</div>
+      <div class="ts2-foot"><div class="ts2-sum"><div><b>${!draft.custom && pk ? SCR_PRESETS[pk].label : 'Custom'}</b> · ${draft.athletes} athletes · <b>${fmtNum(hx, 2)} Hyrox</b> for the team · ${total} blocks · ${draft.blocks.run.n} runs × ${tAmtText('run', 0, draft.blocks.run.a)}</div></div>
+      <div class="ts2-btns"><button class="btn ghost" data-act="cancelNames">Cancel</button><button class="btn" data-act="saveNames" ${total ? '' : 'disabled'}>Save</button></div></div></div></div>`);
+    const nw0 = $app.querySelector('.setsheet'); if (nw0) nw0.scrollTop = top0;
+    return;
+  }
   bdDraftInit();
   const locked = !!ev.start; // athlete count and Hyrox are frozen once an event starts
   draft.mode = KINDS[KIND].mode; // the event decides the mode
@@ -1653,7 +1769,9 @@ const bdCounts = H => Object.fromEntries(BLOCKS.map(b => [b.key, blocksFor(b, H)
  * BD_MIN_RESULTS results are filled from the starting values, in proportion to a measured block.
  */
 /** The division key for defaults and weights: Pro, or Open (events without a division count as Open). */
-const divKey = d => (d === 'Pro' ? 'Pro' : 'Open');
+const divKey = d => (/pro/i.test(d || '') ? 'Pro' : 'Open'); // Open / Pro, or Men's / Women's Open / Pro
+/** A division for display: "Men's Pro" for a key, Open / Pro as they are. */
+const divLabel = d => (d ? ((SCR_DIVS.find(x => x[0] === d) || [])[1] || d) : '');
 let bdDefCache = null;
 /** Default block times for a division: each block's median split over finished Scramble and Shuffle events of that division;
  *  a block with fewer than BD_MIN_RESULTS there uses the median of both divisions together, and with too few of those too,
@@ -1696,7 +1814,7 @@ function workW(div) {
   return workWCache[dk];
 }
 /** A block's weight in Hyrox (1 = a whole Hyrox of work), by its event's division. */
-const workHx = r => { const W = workW(r.div); return (W.t[r.b] || 0) / W.hx; };
+const workHx = r => { const W = workW(r.div); return (W.t[r.b === 'rrun' ? 'run' : r.b] || 0) / W.hx; };
 const workOf = list => list.reduce((s, r) => s + workHx(r), 0);
 const hyroxOf = list => workOf(list); // Hyrox of work in these blocks
 /** Default block times (ms, whole seconds): the medians from records, or the starting estimates. */
@@ -2265,7 +2383,7 @@ function renderReport(D, opts = {}) {
   $app.innerHTML = `<div class="page results">
     <div class="rhead">
       <div><h1>${title} ${statusBadge(D)}</h1>
-        <div class="meta"><b>${D.bd ? 'Hyrox Shuffle' : 'Hyrox Scramble'}</b> · ${new Date(D.start).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })} · ${evTime(D)} · ${evSetup(D)} Hyrox${D.division ? ` · ${D.division}` : ''} · ${D.TOTAL} blocks${finished ? '' : ` · in progress, ${E.length}/${D.TOTAL} blocks`}${D.file ? ` · <a href="${RECORDS_DIR}${encodeURIComponent(D.file)}" class="lnk">${esc(D.file)}</a>` : D.source === 'local' ? ' · opened on this device' : ''}</div></div>
+        <div class="meta"><b>${D.bd ? 'Hyrox Shuffle' : 'Hyrox Scramble'}</b> · ${new Date(D.start).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })} · ${evTime(D)} · ${evSetup(D)} Hyrox${D.division ? ` · ${divLabel(D.division)}` : ''} · ${D.TOTAL} blocks${finished ? '' : ` · in progress, ${E.length}/${D.TOTAL} blocks`}${D.file ? ` · <a href="${RECORDS_DIR}${encodeURIComponent(D.file)}" class="lnk">${esc(D.file)}</a>` : D.source === 'local' ? ' · opened on this device' : ''}</div></div>
       <div class="btns">
         ${back}
         ${isCurrent ? '<button class="btn" data-act="csv">Download CSV</button>' : ''}
@@ -2534,8 +2652,8 @@ function drawProgress(el, E, span, D) {
 }
 
 /* Expanded single-athlete timeline (full-screen panel). Blocks are colored by type. */
-const BLOCK_SHORT = { run: 'Run', ski: 'Ski', push: 'Push', pull: 'Pull', bbj: 'BBJ', row: 'Row', farmer: 'Farmers', lunge: 'Lunges', wall: 'Wall balls' };
-const BLOCK_COLORS = { run: '#f3dfb4', ski: '#338ced', push: '#e76624', pull: '#00a888', bbj: '#d28e05', row: '#e24d8b', farmer: '#0aac23', lunge: '#9887ef', wall: '#eb6263' };
+const BLOCK_SHORT = { rrun: 'TM / Bike', run: 'Run', ski: 'Ski', push: 'Push', pull: 'Pull', bbj: 'BBJ', row: 'Row', farmer: 'Farmers', lunge: 'Lunges', wall: 'Wall balls' };
+const BLOCK_COLORS = { rrun: '#c9b89a', run: '#f3dfb4', ski: '#338ced', push: '#e76624', pull: '#00a888', bbj: '#d28e05', row: '#e24d8b', farmer: '#0aac23', lunge: '#9887ef', wall: '#eb6263' };
 /** Expanded single-athlete timeline in a full-screen panel over the report. */
 function openLane(D, E, span, m, scrollFrac = 0) {
   const mine = E.filter(r => r.m === m);
@@ -3205,7 +3323,7 @@ function recEvents(G) {
     const D = a.D, rank = a.finished ? G.ranked.indexOf(a) + 1 : null;
     return `<tr class="click" data-act="openEvent" data-id="${D.id}">
       <td>${evDate(D)} <span class="sub2">${evTime(D)}</span></td>
-      <td>${evSetup(D)}${D.division ? ` · ${D.division}` : ''}</td>
+      <td>${evSetup(D)}${D.division ? ` · ${divLabel(D.division)}` : ''}</td>
       <td class="names">${D.names.slice(0, D.N).map(esc).join(', ')}</td>
       <td class="num">${a.M ? fmt(a.M.teamTime) : '–'}</td>
       <td class="num">${a.finished ? fmt(a.M.perHyrox) : '–'}</td>
@@ -4800,6 +4918,13 @@ $app.addEventListener('click', e => {
       const n = ev.start ? N : draft.athletes;
       const vals = draft.names.map((v, i) => (v || '').trim() || `Athlete ${i + 1}`);
       if (new Set(vals.slice(0, n).map(v => v.toLowerCase())).size < n) { toast('Each athlete needs a different name', true); return; }
+      if (draft.scr && !ev.start) { // Scramble: the block plan, preset, division and run modes
+        const blocks = JSON.parse(JSON.stringify(draft.blocks)); BLOCKS.forEach(b => delete blocks[b.key].off);
+        const pk = draft.custom ? null : scrPresetOf(blocks, n, draft.rm);
+        settings = { ...settings, athletes: n, names: vals.slice(0, n), blocks, rm: draft.rm || null, preset: pk || 'custom', division: draft.division,
+          hyrox: pk ? SCR_PRESETS[pk].st * n : +scrHyrox(blocks).toFixed(2), countdown: cdOf(draft.countdown), mode: draft.mode };
+        names = settings.names; save(KEY_SETTINGS, settings); applyConfig(); draft = null; view = setupReturn(); render(); break;
+      }
       settings = ev.start ? { ...settings, names: vals } : { ...settings, athletes: draft.athletes, hyrox: draft.hyrox, division: draft.division, names: vals,
         mode: draft.mode, countdown: cdOf(draft.countdown), bdPasses: draft.bdPasses, bdEvenRuns: !!draft.bdEvenRuns, bdMaxRow: draft.bdMaxRow || 'unl', bdMinEach: draft.bdMinEach || '0', bdTimes: draft.bdTimes, bdDeal: draft.mode === 'blind' ? draft.bdDeal : settings.bdDeal };
       names = settings.names; save(KEY_SETTINGS, settings);
@@ -4807,6 +4932,18 @@ $app.addEventListener('click', e => {
       view = setupReturn(); render(); break;
     }
     case 'cancelNames': draft = null; view = setupReturn(); render(); break;
+    case 'scrAdd': case 'scrDel': case 'scrPreset': case 'scrDiv': case 'scrCnt': case 'scrTg': case 'scrRm': {
+      if (!draft || !draft.scr || ev.start) break; captureDraftNames();
+      const keepPk = draft.custom ? null : scrPresetOf(draft.blocks, draft.athletes, draft.rm); // a preset rescales with the team
+      if (b.dataset.act === 'scrAdd' && draft.athletes < MAX_ATHLETES) { draft.names.push(''); draft.athletes++; if (keepPk) draft.blocks = scrPresetBlocks(keepPk, draft.athletes); }
+      if (b.dataset.act === 'scrDel' && draft.athletes > MIN_ATHLETES) { draft.names.splice(+b.dataset.i, 1); draft.athletes--; if (keepPk) draft.blocks = scrPresetBlocks(keepPk, draft.athletes); }
+      if (b.dataset.act === 'scrPreset') { if (b.dataset.p === 'custom') draft.custom = true; else { draft.custom = false; draft.blocks = scrPresetBlocks(b.dataset.p, draft.athletes); draft.rm = null; } }
+      if (b.dataset.act === 'scrDiv') draft.division = b.dataset.v;
+      if (b.dataset.act === 'scrCnt') { const x = draft.blocks[b.dataset.k]; x.n = Math.max(b.dataset.k === 'run' ? 0 : 1, Math.min(99, x.n + +b.dataset.d)); }
+      if (b.dataset.act === 'scrTg') { const k = b.dataset.k, x = draft.blocks[k]; if (x.n > 0) { x.off = x.n; x.n = 0; } else { x.n = x.off || Math.max(1, stdBlocks(draft.athletes / 2)[k].n); delete x.off; } }
+      if (b.dataset.act === 'scrRm') { const k = b.dataset.k, rm = { ...(draft.rm || { run: true }) }; if (rm[k] != null) { delete rm[k]; if (!Object.keys(rm).length) break; } else rm[k] = k === 'run' ? true : draft.blocks.run.a; draft.rm = Object.keys(rm).length === 1 && rm.run ? null : rm; }
+      renderSetup(); break;
+    }
     case 'bdW': { captureDraftNames(); const k = b.dataset.k, cur = bdTimes(draft.bdTimes, draft.division).t[k]; draft.bdTimes = { ...(draft.bdTimes || {}), [k]: Math.max(BD_STEP_MS, cur + BD_STEP_MS * +b.dataset.d) }; const dflt = bdDefTimes().t; if (draft.bdTimes[k] === dflt[k]) delete draft.bdTimes[k]; if (!Object.keys(draft.bdTimes).length) draft.bdTimes = null; renderSetup(); break; }
     case 'bdReset': captureDraftNames(); draft.bdTimes = null; renderSetup(); break;
     case 'bdRedeal': captureDraftNames(); draft.bdDeal = null; renderSetup(); break;
@@ -4822,6 +4959,11 @@ $app.addEventListener('click', e => {
 $app.addEventListener('toggle', e => { if (e.target.id === 'bdwdet' && draft) draft.bdOpen = e.target.open; }, true);
 $app.addEventListener('change', e => {
   if (e.target.matches('input[data-files]')) { openLocalFiles([...e.target.files]); return; }
+  const ss = e.target.closest('select[data-scra], select[data-scrrm]');
+  if (ss && draft && draft.scr) { captureDraftNames();
+    if (ss.dataset.scra) draft.blocks[ss.dataset.scra].a = +ss.value;
+    else { draft.rm = { ...(draft.rm || { run: true }), [ss.dataset.scrrm]: ss.value === 'time' ? 'time' : +ss.value }; }
+    renderSetup(); return; }
   const sel = e.target.closest('select[data-cfg]');
   if (!sel || !draft) return;
   captureDraftNames();
