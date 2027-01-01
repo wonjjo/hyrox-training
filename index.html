@@ -1692,7 +1692,9 @@ function bdPoints(rel, H) {
 /** Deal the blocks: random, then balanced by estimated time (moves and swaps between the heaviest and lightest decks). */
 const BD_ROW_OPTS = [['1', '1'], ['2', '2'], ['3', '3'], ['4', '4'], ['unl', 'Unlimited']];
 /** The deal options from setup (or saved settings): even runs, and the most of the same block in a row in a list. */
-const bdOpts = o => ({ evenRuns: !!(o && o.bdEvenRuns), maxRow: o && BD_ROW_OPTS.some(x => x[0] === String(o.bdMaxRow)) && o.bdMaxRow !== 'unl' ? +o.bdMaxRow : 0 });
+const BD_MIN_OPTS = [['0', 'None'], ['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']];
+const bdOpts = o => ({ evenRuns: !!(o && o.bdEvenRuns), maxRow: o && BD_ROW_OPTS.some(x => x[0] === String(o.bdMaxRow)) && o.bdMaxRow !== 'unl' ? +o.bdMaxRow : 0,
+  minEach: o && BD_MIN_OPTS.some(x => x[0] === String(o.bdMinEach)) ? +o.bdMinEach : 0 });
 /** Deal the blocks into n lists of equal estimated time. opts.evenRuns: the runs are split as evenly as possible first (at most one
  *  apart) and never moved while balancing. opts.maxRow: each list is ordered so no block type comes more than that many times in a row. */
 function bdDeal(n, H, pts, opts = {}) {
@@ -1700,14 +1702,19 @@ function bdDeal(n, H, pts, opts = {}) {
   BLOCKS.forEach(b => { for (let i = 0; i < blocksFor(b, H); i++) items.push(b.key); });
   const runs = opts.evenRuns ? items.filter(k => k === 'run') : [], rest = opts.evenRuns ? items.filter(k => k !== 'run') : items;
   const movable = k => !(opts.evenRuns && k === 'run');
+  // opts.minEach: every athlete gets at least that many of each block type, capped at an even share when there aren't enough
+  const minOf = {}; BLOCKS.forEach(b => { minOf[b.key] = Math.min(opts.minEach || 0, Math.floor(blocksFor(b, H) / n)); });
   let best = null;
   const tol = (items.reduce((s, k) => s + pts[k], 0) / n) * 0.0004; // close enough: within 0.04% of a share
   for (let attempt = 0; attempt < 8; attempt++) {
     const decks = Array.from({ length: n }, () => []);
     const order = bdShuffle([...Array(n).keys()]); // who gets the extra runs is random
     runs.forEach((k, i) => decks[order[i % n]].push(k));
+    const pool = rest.slice();
+    BLOCKS.forEach(b => { if (opts.evenRuns && b.key === 'run') return; for (let r = 0; r < minOf[b.key]; r++) decks.forEach(d => { pool.splice(pool.indexOf(b.key), 1); d.push(b.key); }); });
+    const cnt = decks.map(d => { const c = {}; d.forEach(k => (c[k] = (c[k] || 0) + 1)); return c; });
     let load = decks.map(d => d.reduce((s, k) => s + pts[k], 0));
-    bdShuffle(rest.slice()).forEach(k => { const lo = load.indexOf(Math.min(...load)); decks[lo].push(k); load[lo] += pts[k]; }); // lightest list next
+    bdShuffle(pool).forEach(k => { const lo = load.indexOf(Math.min(...load)); decks[lo].push(k); load[lo] += pts[k]; cnt[lo][k] = (cnt[lo][k] || 0) + 1; }); // lightest list next
     for (let it = 0; it < 6000; it++) {
       let hi = 0, lo = 0;
       load.forEach((v, i) => { if (v > load[hi]) hi = i; if (v < load[lo]) lo = i; });
@@ -1716,10 +1723,12 @@ function bdDeal(n, H, pts, opts = {}) {
       const ai = Math.floor(Math.random() * decks[hi].length), a = decks[hi][ai];
       const bi = Math.random() < 0.3 ? -1 : Math.floor(Math.random() * decks[lo].length), bk = bi < 0 ? null : decks[lo][bi];
       if (!movable(a) || (bk && !movable(bk))) continue;
+      if (a !== bk && ((cnt[hi][a] || 0) - 1 < minOf[a] || (bk && (cnt[lo][bk] || 0) - 1 < minOf[bk]))) continue; // keep each athlete's minimum
       const delta = pts[a] - (bk ? pts[bk] : 0);
       if (delta <= 0 || delta >= gap) continue; // must shrink the gap
       decks[hi].splice(ai, 1); if (bk) decks[lo].splice(bi, 1);
       decks[lo].push(a); if (bk) decks[hi].push(bk);
+      cnt[hi][a]--; cnt[lo][a] = (cnt[lo][a] || 0) + 1; if (bk) { cnt[lo][bk]--; cnt[hi][bk] = (cnt[hi][bk] || 0) + 1; }
       load[hi] -= delta; load[lo] += delta;
     }
     const spread = Math.max(...load) - Math.min(...load);
@@ -1777,12 +1786,13 @@ function bdDraftInit() {
   if (draft.bdTimes === undefined) draft.bdTimes = settings.bdTimes || null; // only the blocks the team changed
   if (draft.bdEvenRuns === undefined) draft.bdEvenRuns = !!settings.bdEvenRuns;
   if (draft.bdMaxRow === undefined) draft.bdMaxRow = settings.bdMaxRow || 'unl';
+  if (draft.bdMinEach === undefined) draft.bdMinEach = String(settings.bdMinEach || '0');
   if (draft.bdDeal === undefined) draft.bdDeal = settings.bdDeal || null;
 }
 /** The block times and deal for the draft; deals again when athletes or Hyrox no longer match (or the deal is from the old points scheme). */
 function bdDraftState(d) {
   const { def, defT, t: pts } = bdTimes(draft.bdTimes);
-  const o = bdOpts(draft), sig = `${d.athletes}|${d.hyrox}|${o.evenRuns ? 'er' : ''}|${o.maxRow}`;
+  const o = bdOpts(draft), sig = `${d.athletes}|${d.hyrox}|${o.evenRuns ? 'er' : ''}|${o.maxRow}|${o.minEach}`;
   if (!draft.bdDeal || draft.bdDeal.sig !== sig || !bdIsTime(draft.bdDeal.pts)) draft.bdDeal = { sig, athletes: d.athletes, hyrox: d.hyrox, pts, decks: bdDeal(d.athletes, d.hyrox, pts, o) };
   // Points changed since this deal: the totals are now uneven until the team deals again
   const stale = BLOCKS.some(b => Math.abs(draft.bdDeal.pts[b.key] - pts[b.key]) > 1e-6);
@@ -1812,6 +1822,8 @@ function renderBdSetup(d, locked) {
           <button class="tgl ${draft.bdEvenRuns ? 'on' : ''}" data-act="bdEvenRuns" ${locked ? 'disabled' : ''} aria-pressed="${!!draft.bdEvenRuns}"><span>Even runs<small>${draft.bdEvenRuns ? 'runs split evenly, at most 1 apart' : 'runs dealt like any block'}</small></span><b>${draft.bdEvenRuns ? 'On' : 'Off'}</b></button>
           <label class="sel"><span>Same block in a row</span><select data-cfg="bdMaxRow" ${locked ? 'disabled' : ''}>
             ${BD_ROW_OPTS.map(([v, l]) => `<option value="${v}" ${String(draft.bdMaxRow) === v ? 'selected' : ''}>${v === 'unl' ? l : `At most ${l}`}</option>`).join('')}</select></label>
+          <label class="sel"><span>Minimum of each block per athlete</span><select data-cfg="bdMinEach" ${locked ? 'disabled' : ''}>
+            ${BD_MIN_OPTS.map(([v, l]) => `<option value="${v}" ${String(draft.bdMinEach) === v ? 'selected' : ''}>${v === '0' ? l : `At least ${l}`}</option>`).join('')}</select></label>
         </div>
         <p class="note">${BD_SHARED_SLED ? 'One sled is shared by push and pull: a Sled Pull that comes up while any Sled Push is still hidden is swapped for one of those pushes (from the athlete\'s own list first), so every push is done before the pulls. ' : ''}A card whose equipment is all in use is passed automatically, without using one of the athlete's passes.</p>
       </div>
@@ -1820,7 +1832,7 @@ function renderBdSetup(d, locked) {
         <div class="bal ${stale ? 'stale' : ''}">${loads.map((v, i) => { const p = bdPct(v, total); return `<div><span><i style="background:${MEMBER_COLORS[i]}"></i>${esc((draft.names[i] || '').trim() || `Athlete ${i + 1}`)}</span><b class="${stale && off(p) ? 'adjt' : ''}">${p.toFixed(1)}%</b>~${fmt(v)}</div>`; }).join('')}</div>
         <div class="dealrow">${locked ? '<p class="note">The event is running with this deal.</p>'
           : stale ? `<p class="note warnnote"><b>Block times changed, so the shares above are uneven.</b> Re-deal to balance them before saving.</p><button class="btn" data-act="bdRedeal">↻ Re-deal</button>`
-          : '<p class="note">This is the deal that will be used. The lists stay hidden; only each athlete\'s share is shown. Changing athletes, Hyrox, Even runs or Same block in a row deals again automatically; after changing block times, tap Re-deal.</p><div class="dealbtns"><button class="btn ghost" data-act="bdRedeal">↻ Re-deal</button><button class="btn ghost" data-act="bdPeek">View the deal…</button></div>'}</div>
+          : '<p class="note">This is the deal that will be used. The lists stay hidden; only each athlete\'s share is shown. Changing athletes, Hyrox, Even runs, Same block in a row or the minimum per athlete deals again automatically; after changing block times, tap Re-deal.</p><div class="dealbtns"><button class="btn ghost" data-act="bdRedeal">↻ Re-deal</button><button class="btn ghost" data-act="bdPeek">View the deal…</button></div>'}</div>
       </div>
     </div>
     ${bdEquipSetupHTML(d.division)}
@@ -4693,7 +4705,7 @@ $app.addEventListener('click', e => {
       const vals = draft.names.map((v, i) => (v || '').trim() || `Athlete ${i + 1}`);
       if (new Set(vals.slice(0, n).map(v => v.toLowerCase())).size < n) { toast('Each athlete needs a different name', true); return; }
       settings = ev.start ? { ...settings, names: vals } : { ...settings, athletes: draft.athletes, hyrox: draft.hyrox, division: draft.division, names: vals,
-        mode: draft.mode, countdown: cdOf(draft.countdown), bdPasses: draft.bdPasses, bdEvenRuns: !!draft.bdEvenRuns, bdMaxRow: draft.bdMaxRow || 'unl', bdTimes: draft.bdTimes, bdDeal: draft.mode === 'blind' ? draft.bdDeal : settings.bdDeal };
+        mode: draft.mode, countdown: cdOf(draft.countdown), bdPasses: draft.bdPasses, bdEvenRuns: !!draft.bdEvenRuns, bdMaxRow: draft.bdMaxRow || 'unl', bdMinEach: draft.bdMinEach || '0', bdTimes: draft.bdTimes, bdDeal: draft.mode === 'blind' ? draft.bdDeal : settings.bdDeal };
       names = settings.names; save(KEY_SETTINGS, settings);
       applyConfig(); draft = null;
       view = setupReturn(); render(); break;
@@ -4717,7 +4729,7 @@ $app.addEventListener('change', e => {
   const sel = e.target.closest('select[data-cfg]');
   if (!sel || !draft) return;
   captureDraftNames();
-  draft[sel.dataset.cfg] = ['division', 'bdPasses', 'bdMaxRow'].includes(sel.dataset.cfg) ? sel.value : Number(sel.value);
+  draft[sel.dataset.cfg] = ['division', 'bdPasses', 'bdMaxRow', 'bdMinEach'].includes(sel.dataset.cfg) ? sel.value : Number(sel.value);
   renderSetup();
 });
 
