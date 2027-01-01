@@ -72,8 +72,7 @@
   .last b { color: var(--text-primary); }
   .last.pulse { animation: pulse 0.8s ease-out; }
   @keyframes pulse { 0% { color: var(--accent); } 100% { color: var(--text-secondary); } }
-  .scr-ath { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 6px 0 16px; }
-  @media (max-width: 640px) { .scr-ath { grid-template-columns: 1fr; } }
+  .scr-ath { display: grid; grid-template-columns: 1fr; gap: 10px; margin: 6px 0 16px; }
   .scr-row { display: flex; gap: 8px; align-items: center; } .scr-row .field { flex: 1; margin: 0; }
   .scr-x { width: 48px; height: 52px; padding: 0; font-size: 18px; flex: none; }
   .scr-add { grid-column: 1 / -1; height: 52px; border: 2px dashed var(--border) !important; background: none !important; font-weight: 700; }
@@ -1503,7 +1502,7 @@ function scrSetupHTML(locked) {
       <button class="btn ghost scr-add" data-act="scrAdd" ${locked || n >= MAX_ATHLETES ? 'disabled' : ''}>+ Athlete</button></div>
     <div class="ts2-top">
       <div class="ts2-lab">Preset <span class="ts2-lab-sub">· per athlete</span></div>
-      <div class="ts2-btngrid">${Object.entries(SCR_PRESETS).map(([k, q]) => `<button class="ts2-opt ${onP === k ? 'on' : ''}" data-act="scrPreset" data-p="${k}" ${dis}>${q.label}<small>${q.sub}</small></button>`).join('')}
+      <div class="ts2-btngrid">${Object.entries(SCR_PRESETS).map(([k, q]) => `<button class="ts2-opt ${onP === k ? 'on' : ''}" data-act="scrPreset" data-p="${k}" ${dis}>${q.label.replace(', ', ',<br>')}<small>${q.sub}</small></button>`).join('')}
         <button class="ts2-opt custom ${!onP ? 'on' : ''}" data-act="scrPreset" data-p="custom" ${dis}>Custom<small>${!onP ? 'your own settings below' : 'start from these settings'}</small></button></div>
       <div class="ts2-lab" style="margin-top:14px">Division</div>
       <div class="ts2-btnrow">${SCR_DIVS.map(([k, l]) => `<button class="ts2-opt sm ${d.division === k ? 'on' : ''}" data-act="scrDiv" data-v="${k}" ${dis}>${l}</button>`).join('')}</div>
