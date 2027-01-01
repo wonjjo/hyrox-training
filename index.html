@@ -81,6 +81,7 @@
   .trcancel { display: block; width: 100%; margin-top: 12px; height: 52px; }
   .cdset { margin-top: 16px; display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 6px 14px; }
   .cdset .lab { margin: 0; }
+  .cdset.stacked { margin-top: 0; grid-template-columns: auto 1fr; }
   .cdstep { display: flex; align-items: center; gap: 8px; }
   .cdstep .btn { min-width: 48px; height: 44px; padding: 0; font-size: 24px; font-weight: 700; }
   .cdstep b { min-width: 58px; text-align: center; font-family: var(--mono); font-size: 22px; font-variant-numeric: tabular-nums; }
@@ -1030,7 +1031,7 @@ const cdOf = v => (v == null || !CD_STEPS.includes(+v) ? CD_DEF : +v);
 const cdStep = (v, d) => CD_STEPS[Math.max(0, Math.min(CD_STEPS.length - 1, CD_STEPS.indexOf(cdOf(v)) + d))];
 const cdLabel = v => (cdOf(v) ? fmt(cdOf(v) * 1000) : 'Off');
 /** − value + stepper for a countdown setting; act is the data-act (or data-tact) attribute name and value. */
-const cdStepper = (v, attr, act) => `<div class="cdset"><span class="lab">Start countdown</span><div class="cdstep">
+const cdStepper = (v, attr, act, stacked) => `${stacked ? `<div class="ts2-lab" style="margin-top:14px">Start countdown</div>` : ''}<div class="cdset ${stacked ? 'stacked' : ''}">${stacked ? '' : '<span class="lab">Start countdown</span>'}<div class="cdstep">
     <button class="btn ghost" ${attr}="${act}" data-cdd="-1" ${cdOf(v) === 0 ? 'disabled' : ''} aria-label="Shorter">−</button><b>${cdLabel(v)}</b>
     <button class="btn ghost" ${attr}="${act}" data-cdd="1" ${cdOf(v) === 60 ? 'disabled' : ''} aria-label="Longer">+</button></div>
     <small>${cdOf(v) ? 'counts down after Start is tapped, then the clock starts' : 'the clock starts as soon as Start is tapped'}</small></div>`;
@@ -3875,7 +3876,7 @@ function tAddSheet(doubles = false, edit = null) {
           <button class="ts2-opt custom ${!p.open && (st.custom || !pk) ? 'on' : ''}" data-p="custom">Custom<small>${!p.open && (st.custom || !pk) ? 'your own settings below' : 'start from these settings'}</small></button></div>
         <div class="ts2-lab" style="margin-top:14px">Division</div>
         <div class="ts2-btnrow">${(doubles ? T_DDIVISIONS : T_DIVISIONS).map(([k, l]) => `<button class="ts2-opt sm ${st.division === k ? 'on' : ''}" data-v="${k}">${doubles ? l.replace('Doubles ', '') : l}</button>`).join('')}</div>
-        ${cdStepper(st.cd, 'data-cdx', 'step')}
+        ${cdStepper(st.cd, 'data-cdx', 'step', true)}
       </div>
       ${p.open ? `<div class="ts2-body"><div class="ts2-left">
       <div class="ts2-head"><h3>Runs</h3><span class="trcount"><span class="lbl">Count</span><b>Open</b></span></div>
