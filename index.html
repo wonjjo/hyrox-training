@@ -2108,7 +2108,7 @@ function bdDoneTap(m) {
   if (!ev || !ev.bd || ev.end) return;
   const up = Date.now() - ev.bd.drawn[m], k = ev.bd.decks[m][0];
   if (k == null || !(up < BD_QUICK)) return bdDone(m);
-  RP['shf:' + m] = { confirm: true, title: 'Done already?', body: `${esc(names[m] || `Athlete ${m + 1}`)}'s <b>${BLOCK[k].name}</b> came up only <b>${fmt(up)}</b> ago. Log it as done?`, okLabel: `Log ${BD_SHORT[k]} done`, ok: () => bdDone(m) };
+  RP['shf:' + m] = { confirm: true, title: 'Done already?', body: `${esc(names[m] || `Athlete ${m + 1}`)}'s <b>${BLOCK[k].name}</b> came up only <b>${fmt(up)}</b> ago. Log it as done?`, okLabel: 'Done', ok: () => bdDone(m) };
   render(); // shown over this athlete's card only
 }
 function bdDone(m, pick) {
@@ -3764,7 +3764,7 @@ function tTap(id, b) {
   const go = () => { if (b !== 'run') return log(null); const ms = tModes(a.plan); if (ms.length === 1) return log(ms[0]); tRunPick(a, (P.done.run || 0) + 1, now - prevT, ms, log); };
   if (now - prevT < BD_QUICK) { // a second tap straight after the last one (usually a double tap): ask first
     const lab = b === 'run' ? `Run ${(P.done.run || 0) + 1}` : BLOCK[b].name;
-    return confirmModal('Done already?', `${esc(a.name)}'s <b>${lab}</b> started only <b>${fmt(now - prevT)}</b> ago. Log it as done?`, `Log ${BD_SHORT[b] || BLOCK[b].name} done`, go); // short names on the button (Log Pull done)
+    return confirmModal('Done already?', `${esc(a.name)}'s <b>${lab}</b> started only <b>${fmt(now - prevT)}</b> ago. Log it as done?`, 'Done', go); // the station is named in the question above
   }
   return go(); // Run with more than one mode: which was it? (timed at the tap), in the middle of the screen
 }
