@@ -2729,6 +2729,17 @@ const KEY_UP = 'hyroxTraining.upload.v1';       // { token, repo, branch, auto, 
 const KEY_UPQ = 'hyroxTraining.uploadQueue.v1'; // [{ name, text, at }]
 const KEY_UPD = 'hyroxTraining.uploaded.v1';    // { [file name]: { sha, h, conflict? } }
 const upCfg = () => { const c = load(KEY_UP); return c && c.token ? c : null; };
+/* #token=… at the end of the address (for a kiosk whose browser clears its storage, e.g. Edge kiosk mode's InPrivate session):
+   taken as this device's upload token, then removed from the address bar. The part after # is never sent to a server.
+   Optional: &branch=…. Auto-upload stays on unless it was turned off on the device. */
+(() => {
+  let h; try { h = new URLSearchParams(location.hash.replace(/^#/, '')); } catch (e) { return; }
+  const tok = (h.get('token') || '').trim(); if (!tok) return;
+  const c = load(KEY_UP) || {};
+  if (c.token !== tok) save(KEY_UP, { ...c, token: tok, branch: h.get('branch') || c.branch || 'main', auto: c.auto !== false, since: c.token && c.since ? c.since : Date.now(), err: null, fromUrl: true });
+  else if (!c.fromUrl) save(KEY_UP, { ...c, fromUrl: true });
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+})();
 const upRepo = () => dataRepo(); // uploads go to this device's data source
 const upHash = t => { let h = 0; const s = String(t).replace(/\r\n/g, '\n').trim(); for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return String(h); };
 const upB64 = t => { const b = new TextEncoder().encode(t); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
@@ -2975,6 +2986,7 @@ function dsSettings() {
     <p class="hint">The public GitHub repo whose <code>records/</code> folder Event Data shows; results from this device upload there too. Blank = no Event Data. A link ending in <code>?data=owner/repo</code> sets it.</p>
     <h3 class="dsh">Uploading <span>optional · leave the token empty on a viewing-only device</span></h3>
     <div class="uprow"><label class="field"><span>Token</span><input id="upTok" type="password" autocomplete="off" placeholder="${c.token ? '•••••••• saved (paste a new one to replace)' : 'github_pat_…'}"></label></div>
+    ${c.fromUrl ? `<p class="note">This token came from the web address (<code>#token=…</code>), so it's set again every time the app opens with that address. To change it, change the address.</p>` : ''}
     <details class="uphelp"><summary>How to make the token</summary><ol>
       <li>On GitHub, open <b>Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token</b> (<a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">open it</a>).</li>
       <li>Name it (e.g. "Hyrox iPad"), and choose an <b>Expiration</b>.</li>
