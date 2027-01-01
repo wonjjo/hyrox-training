@@ -1237,7 +1237,7 @@ const analysisCache = new WeakMap();
 /** Full analysis of an event, cached per event object. */
 function analyze(D) {
   if (analysisCache.has(D) && D.source !== 'current') return analysisCache.get(D);
-  const E = enrichedFor(D);
+  const E = enrichedFor(D), dv = divKey(D.division); E.forEach(r => { r.div = dv; });
   const A = { D, E, M: E.length ? metricsFor(D, E) : null, finished: !!D.end && E.length >= D.TOTAL && statusOf(D) !== 'dq' };
   analysisCache.set(D, A);
   return A;
@@ -1641,46 +1641,61 @@ const bdCounts = H => Object.fromEntries(BLOCKS.map(b => [b.key, blocksFor(b, H)
  * event in Records (Classic and Blind Draw, one copy per event). Block types with fewer than
  * BD_MIN_RESULTS results are filled from the starting values, in proportion to a measured block.
  */
-function bdDefaults() {
+/** The division key for defaults and weights: Pro, or Open (events without a division count as Open). */
+const divKey = d => (d === 'Pro' ? 'Pro' : 'Open');
+let bdDefCache = null;
+/** Default block times for a division: each block's median split over finished Scramble and Shuffle events of that division;
+ *  a block with fewer than BD_MIN_RESULTS there uses the median of both divisions together, and with too few of those too,
+ *  the starting estimates (scaled to the measured blocks). src per block: 'div', 'all' or 'est'. */
+function bdDefaults(div) {
+  const dk = divKey(div);
   if (recs.status === 'ready') {
-    const seen = new Map();
-    allEvents().filter(D => ['scramble', 'blind'].includes(D.eventType || 'scramble')).forEach(D => {
-      const a = analyze(D); if (!a.finished) return;
-      const prev = seen.get(D.start); if (!prev || statusOf(prev.D) === 'dq') seen.set(D.start, a);
-    });
-    const by = {};
-    seen.forEach(a => a.E.forEach(r => (by[r.b] = by[r.b] || []).push(r.split)));
-    const med = k => { const l = (by[k] || []).slice().sort((x, y) => x - y); if (l.length < BD_MIN_RESULTS) return null; const h = l.length >> 1; return l.length % 2 ? l[h] : (l[h - 1] + l[h]) / 2; };
-    const m = Object.fromEntries(BLOCKS.map(b => [b.key, med(b.key)]));
-    const anchor = BLOCKS.map(b => b.key).find(k => m[k] != null);
-    if (anchor) {
-      const rel = Object.fromEntries(BLOCKS.map(b => [b.key, m[b.key] != null ? m[b.key] : (BD_START[b.key] / BD_START[anchor]) * m[anchor]]));
-      const out = { rel, med: m, events: seen.size, src: 'records' };
-      save(KEY_BDW, out);
-      return out;
+    const key = `${recs.list.length}:${recs.local.length}`;
+    if (!bdDefCache || bdDefCache.key !== key) {
+      const seen = new Map();
+      allEvents().filter(D => ['scramble', 'blind'].includes(D.eventType || 'scramble')).forEach(D => {
+        const a = analyze(D); if (!a.finished) return;
+        const prev = seen.get(D.start); if (!prev || statusOf(prev.D) === 'dq') seen.set(D.start, a);
+      });
+      const by = { all: {}, Open: {}, Pro: {} }, evs = { all: 0, Open: 0, Pro: 0 };
+      seen.forEach(a => { const g = divKey(a.D.division); evs.all++; evs[g]++; a.E.forEach(r => { (by.all[r.b] = by.all[r.b] || []).push(r.split); (by[g][r.b] = by[g][r.b] || []).push(r.split); }); });
+      const med = (g, k) => { const l = (by[g][k] || []).slice().sort((x, y) => x - y); if (l.length < BD_MIN_RESULTS) return null; const h = l.length >> 1; return l.length % 2 ? l[h] : (l[h - 1] + l[h]) / 2; };
+      const out = { key };
+      ['Open', 'Pro'].forEach(g => {
+        const m = {}, src = {};
+        BLOCKS.forEach(b => { const v = med(g, b.key), w = med('all', b.key); if (v != null) { m[b.key] = v; src[b.key] = 'div'; } else if (w != null) { m[b.key] = w; src[b.key] = 'all'; } else { m[b.key] = null; src[b.key] = 'est'; } });
+        const anchor = BLOCKS.map(b => b.key).find(k => m[k] != null);
+        out[g] = anchor ? { rel: Object.fromEntries(BLOCKS.map(b => [b.key, m[b.key] != null ? m[b.key] : (BD_START[b.key] / BD_START[anchor]) * m[anchor]])), med: m, bsrc: src, events: evs[g], eventsAll: evs.all, src: 'records', div: g } : null;
+      });
+      bdDefCache = out;
+      if (out.Open || out.Pro) save(KEY_BDW, { v: 2, Open: out.Open, Pro: out.Pro });
     }
+    if (bdDefCache[dk]) return bdDefCache[dk];
   }
-  const c = load(KEY_BDW);
-  return c ? { ...c, src: 'cache' } : { rel: { ...BD_START_MS }, med: {}, events: 0, src: 'start' };
+  const c = load(KEY_BDW), cd = c && c.v === 2 ? c[dk] : (c && c.rel ? { ...c, bsrc: {} } : null); // older cache: combined
+  return cd ? { ...cd, src: 'cache' } : { rel: { ...BD_START_MS }, med: {}, bsrc: {}, events: 0, src: 'start', div: dk };
 }
 /** Work weights for Event Data: each block type weighs its Shuffle default time (the median split in records, or the
  *  starting estimates), so a run counts for more than a Farmers Carry lap. One Hyrox = the weight of its 43 blocks. */
-let workWCache = null;
-function workW() {
-  const key = `${recs.status}:${recs.list.length}:${recs.local.length}`;
-  if (!workWCache || workWCache.key !== key) { const t = bdDefTimes().t; workWCache = { key, t, hx: bdTotal(t, 1) }; }
-  return workWCache;
+/** Per division (each block's weight comes from its own event's division; r.div is set when an event is analyzed). */
+let workWCache = {};
+function workW(div) {
+  const dk = divKey(div), key = `${recs.status}:${recs.list.length}:${recs.local.length}`;
+  if (!workWCache[dk] || workWCache[dk].key !== key) { const t = bdDefTimes(dk).t; workWCache[dk] = { key, t, hx: bdTotal(t, 1) }; }
+  return workWCache[dk];
 }
-const workOf = list => { const W = workW(); return list.reduce((s, r) => s + (W.t[r.b] || 0), 0); };
-const hyroxOf = list => workOf(list) / workW().hx; // Hyrox of work in these blocks
+/** A block's weight in Hyrox (1 = a whole Hyrox of work), by its event's division. */
+const workHx = r => { const W = workW(r.div); return (W.t[r.b] || 0) / W.hx; };
+const workOf = list => list.reduce((s, r) => s + workHx(r), 0);
+const hyroxOf = list => workOf(list); // Hyrox of work in these blocks
 /** Default block times (ms, whole seconds): the medians from records, or the starting estimates. */
-function bdDefTimes() {
-  const def = bdDefaults(), rel = def.src === 'start' || !bdIsTime(def.rel) ? BD_START_MS : def.rel;
+function bdDefTimes(div) {
+  const def = bdDefaults(div), rel = def.src === 'start' || !bdIsTime(def.rel) ? BD_START_MS : def.rel;
   return { def, t: Object.fromEntries(BLOCKS.map(b => [b.key, Math.max(1000, Math.round(rel[b.key] / 1000) * 1000)])) };
 }
 /** Block times: the defaults, with the team's own changes (setup draft, or saved settings) on top. */
-function bdTimes(own = settings.bdTimes) {
-  const { def, t } = bdDefTimes();
+function bdTimes(own = settings.bdTimes, div = DIVISION) {
+  const { def, t } = bdDefTimes(div);
   return { def, defT: t, t: own ? { ...t, ...own } : t };
 }
 /** (Old scheme) points per block: relative weights scaled so the event totals exactly 200 × Hyrox. */
@@ -1791,8 +1806,8 @@ function bdDraftInit() {
 }
 /** The block times and deal for the draft; deals again when athletes or Hyrox no longer match (or the deal is from the old points scheme). */
 function bdDraftState(d) {
-  const { def, defT, t: pts } = bdTimes(draft.bdTimes);
-  const o = bdOpts(draft), sig = `${d.athletes}|${d.hyrox}|${o.evenRuns ? 'er' : ''}|${o.maxRow}|${o.minEach}`;
+  const { def, defT, t: pts } = bdTimes(draft.bdTimes, d.division);
+  const o = bdOpts(draft), sig = `${d.athletes}|${d.hyrox}|${divKey(d.division)}|${o.evenRuns ? 'er' : ''}|${o.maxRow}|${o.minEach}`;
   if (!draft.bdDeal || draft.bdDeal.sig !== sig || !bdIsTime(draft.bdDeal.pts)) draft.bdDeal = { sig, athletes: d.athletes, hyrox: d.hyrox, pts, decks: bdDeal(d.athletes, d.hyrox, pts, o) };
   // Points changed since this deal: the totals are now uneven until the team deals again
   const stale = BLOCKS.some(b => Math.abs(draft.bdDeal.pts[b.key] - pts[b.key]) > 1e-6);
@@ -1803,11 +1818,12 @@ function renderBdSetup(d, locked) {
   const { def, defT, pts, stale } = bdDraftState(d);
   const c = bdCounts(d.hyrox), total = bdTotal(pts, d.hyrox), share = 100 / d.athletes;
   const loads = draft.bdDeal.decks.map(dk => bdLoad(dk, pts));
-  const src = def.src === 'records' ? `medians from all records (${def.events} event${def.events === 1 ? '' : 's'})` : def.src === 'cache' ? 'medians from records (saved on this device)' : 'starting estimates';
+  const dvn = divKey(d.division), nAll = BLOCKS.filter(b => def.bsrc && def.bsrc[b.key] === 'all').length;
+  const src = def.src === 'records' && !def.events ? `no ${dvn} events yet: medians from both divisions (${def.eventsAll} event${def.eventsAll === 1 ? '' : 's'})` : def.src === 'records' ? `${dvn} medians (${def.events} ${dvn} event${def.events === 1 ? '' : 's'})${nAll ? `; ${nAll} block${nAll === 1 ? '' : 's'} with under ${BD_MIN_RESULTS} ${dvn} results use both divisions (${def.eventsAll} events)` : ''}` : def.src === 'cache' ? `${dvn} medians from records (saved on this device)` : 'starting estimates';
   const custom = !!(draft.bdTimes && Object.keys(draft.bdTimes).length);
   const defCell = k => {
     const changed = pts[k] !== defT[k];
-    const lab = def.src === 'start' ? 'est.' : def.med && def.med[k] ? 'median' : 'est.';
+    const bs = def.bsrc && def.bsrc[k], lab = def.src === 'start' || !(def.med && def.med[k]) ? 'est.' : bs === 'all' ? 'combined' : bs === 'div' ? `${dvn} median` : 'median';
     return `<span class="sub2">${lab} ${fmt(defT[k])}</span>${changed ? ` <span class="adjt">adjusted</span>` : ''}`;
   };
   const off = v => Math.abs(v - share) >= 0.5;
@@ -2648,7 +2664,7 @@ function setDataRepo(v) {
   if (v === dataRepo()) return true;
   if (v) save(KEY_DS, v); else localStorage.removeItem(KEY_DS);
   try { sessionStorage.removeItem('hyroxScramble.recList'); } catch (e) {}
-  recs.list = []; recs.status = 'idle'; workWCache = null; // reload from the new source
+  recs.list = []; recs.status = 'idle'; workWCache = {}; bdDefCache = null; // reload from the new source
   return true;
 }
 (() => { const q = new URLSearchParams(location.search).get('data'); if (q) setDataRepo(q); })(); // address wins, and is remembered
@@ -4711,7 +4727,7 @@ $app.addEventListener('click', e => {
       view = setupReturn(); render(); break;
     }
     case 'cancelNames': draft = null; view = setupReturn(); render(); break;
-    case 'bdW': { captureDraftNames(); const k = b.dataset.k, cur = bdTimes(draft.bdTimes).t[k]; draft.bdTimes = { ...(draft.bdTimes || {}), [k]: Math.max(BD_STEP_MS, cur + BD_STEP_MS * +b.dataset.d) }; const dflt = bdDefTimes().t; if (draft.bdTimes[k] === dflt[k]) delete draft.bdTimes[k]; if (!Object.keys(draft.bdTimes).length) draft.bdTimes = null; renderSetup(); break; }
+    case 'bdW': { captureDraftNames(); const k = b.dataset.k, cur = bdTimes(draft.bdTimes, draft.division).t[k]; draft.bdTimes = { ...(draft.bdTimes || {}), [k]: Math.max(BD_STEP_MS, cur + BD_STEP_MS * +b.dataset.d) }; const dflt = bdDefTimes().t; if (draft.bdTimes[k] === dflt[k]) delete draft.bdTimes[k]; if (!Object.keys(draft.bdTimes).length) draft.bdTimes = null; renderSetup(); break; }
     case 'bdReset': captureDraftNames(); draft.bdTimes = null; renderSetup(); break;
     case 'bdRedeal': captureDraftNames(); draft.bdDeal = null; renderSetup(); break;
     case 'bdEvenRuns': captureDraftNames(); draft.bdEvenRuns = !draft.bdEvenRuns; renderSetup(); break;
