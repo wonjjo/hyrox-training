@@ -1031,7 +1031,7 @@ const cdOf = v => (v == null || !CD_STEPS.includes(+v) ? CD_DEF : +v);
 const cdStep = (v, d) => CD_STEPS[Math.max(0, Math.min(CD_STEPS.length - 1, CD_STEPS.indexOf(cdOf(v)) + d))];
 const cdLabel = v => (cdOf(v) ? fmt(cdOf(v) * 1000) : 'Off');
 /** − value + stepper for a countdown setting; act is the data-act (or data-tact) attribute name and value. */
-const cdStepper = (v, attr, act, stacked) => `${stacked ? `<div class="ts2-lab" style="margin-top:14px">Start countdown</div>` : ''}<div class="cdset ${stacked ? 'stacked' : ''}">${stacked ? '' : '<span class="lab">Start countdown</span>'}<div class="cdstep">
+const cdStepper = (v, attr, act, stacked) => `${stacked ? `<div class="ts2-lab" style="margin-top:14px">Countdown</div>` : ''}<div class="cdset ${stacked ? 'stacked' : ''}">${stacked ? '' : '<span class="lab">Countdown</span>'}<div class="cdstep">
     <button class="btn ghost" ${attr}="${act}" data-cdd="-1" ${cdOf(v) === 0 ? 'disabled' : ''} aria-label="Shorter">−</button><b>${cdLabel(v)}</b>
     <button class="btn ghost" ${attr}="${act}" data-cdd="1" ${cdOf(v) === 60 ? 'disabled' : ''} aria-label="Longer">+</button></div>
     <small>${cdOf(v) ? 'counts down after Start is tapped, then the clock starts' : 'the clock starts as soon as Start is tapped'}</small></div>`;
