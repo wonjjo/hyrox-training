@@ -1780,10 +1780,11 @@ function bdEquipSetupHTML(div) {
   const dv = divKey(div), L = BD_EQUIP_BY_DIV[dv]; // Men's / Women's Pro → Pro limits
   const what = { sled: ['Sled Push & Pull', 'sled, shared'], ski: ['SkiErg', 'machines'], row: ['RowErg', 'machines'], wall: ['Wall Balls', 'targets'], farmer: ['Farmers Carry', 'sets of handles'], lunge: ['Sandbag Lunges', 'sandbags'] };
   const free = BLOCKS.filter(b => !BD_EQUIP_ITEMS.some(q => q.keys.includes(b.key) && L[q.id])).map(b => b.name);
-  return `<details class="bdwdet" id="bdeqdet" ${draft && draft.bdEqOpen ? 'open' : ''}>
-    <summary><span class="lab" style="margin:0">Equipment · ${dv}</span><span class="sub2">${BD_EQUIP_ITEMS.filter(q => L[q.id]).map(q => `${({ sled: 'Sled', ski: 'SkiErg', row: 'RowErg', wall: 'WB targets', farmer: 'Farmers', lunge: 'Sandbags' })[q.id] || q.label} ${L[q.id]}`).join(' · ')}</span></summary>
-    <div class="bdwbody"><div class="chips" style="margin-top:0">${BD_EQUIP_ITEMS.filter(q => L[q.id]).map(q => `<div class="chip"><span>${(what[q.id] || [q.label])[0]}<small>${(what[q.id] || [, ''])[1]}</small></span><b>${L[q.id]}</b></div>`).join('')}</div>
-    <p class="note">${free.length ? `${free.join(' and ')}: no limit. ` : ''}Follows the division above (Pro has fewer farmers handles and sandbags).</p>
+  return `<div class="lab" style="margin-top:18px">Equipment · ${dv}</div>
+    <div class="chips" style="margin-top:8px">${BD_EQUIP_ITEMS.filter(q => L[q.id]).map(q => `<div class="chip"><span>${(what[q.id] || [q.label])[0]}<small>${(what[q.id] || [, ''])[1]}</small></span><b>${L[q.id]}</b></div>`).join('')}</div>
+    <details class="bdwdet" id="bdeqdet" ${draft && draft.bdEqOpen ? 'open' : ''}>
+      <summary><span class="lab" style="margin:0">Equipment notes</span><span class="sub2">no-limit stations, shared sled, automatic pass</span></summary>
+      <div class="bdwbody"><p class="note">${free.length ? `${free.join(' and ')}: no limit. ` : ''}Follows the division above (Pro has fewer farmers handles and sandbags).</p>
     <p class="note">${BD_SHARED_SLED ? 'One sled is shared by push and pull: a Sled Pull that comes up while any Sled Push is still hidden is swapped for one of those pushes (from the athlete\'s own list first), so every push is done before the pulls. ' : ''}A card whose equipment is all in use is passed automatically, without using one of the athlete's passes.</p></div></details>`;
 }
 const bdEquip = () => { const L = BD_EQUIP_BY_DIV[divKey(DIVISION)]; return BD_EQUIP_ITEMS.filter(q => L[q.id]).map(q => ({ ...q, n: L[q.id] })); };
