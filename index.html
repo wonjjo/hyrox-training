@@ -105,7 +105,7 @@
   .cdbtn small { font-size: 12px; font-weight: 600; color: var(--text-muted); margin-top: 4px; }
   .start.cdbtn { padding: 8px 64px; } .start.cdbtn b { font-size: 40px; }
   .tstartbtn.cdbtn b { font-size: 1.3em; }
-  .bdopts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; align-items: end; } .bdopts .bdo-full { grid-column: 1 / -1; }
+  .bdopts { display: grid; grid-template-columns: 1fr; gap: 14px; margin-top: 14px; } .bdopts .bdo-full { grid-column: 1 / -1; } /* Maximum in a row, Minimum each, then Runs */
   @media (max-width: 640px) { .bdopts { grid-template-columns: 1fr; } }
   .tgl { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 58px; padding: 8px 14px; border-radius: 12px; background: var(--surface-2); color: var(--text-primary); text-align: left; box-shadow: inset 0 0 0 1px var(--border); }
   .tgl span { display: flex; flex-direction: column; gap: 2px; font-weight: 700; font-size: 15px; }
@@ -1990,11 +1990,11 @@ function renderBdSetup(d, locked) {
         <div class="cdstep"><button class="btn ghost" data-act="bdPassStep" data-d="-1" ${locked || draft.bdPasses === '0' ? 'disabled' : ''} aria-label="Fewer passes">−</button><b style="min-width:96px">${draft.bdPasses === 'unl' ? 'Unlimited' : draft.bdPasses === '0' ? 'None' : draft.bdPasses}</b><button class="btn ghost" data-act="bdPassStep" data-d="1" ${locked || draft.bdPasses === 'unl' ? 'disabled' : ''} aria-label="More passes">+</button></div>
         <p class="note">A pass puts the block back into the athlete's own hidden list at a random later spot and draws the next one.</p>
         <div class="bdopts">
-          <div class="bdo-full"><div class="ts2-lab">Runs</div><div class="ts2-btnrow"><button class="ts2-opt ${draft.bdEvenRuns ? '' : 'on'}" data-act="bdEvenRuns" data-v="0" ${locked ? 'disabled' : ''}>Like any block<small>runs dealt at random</small></button><button class="ts2-opt ${draft.bdEvenRuns ? 'on' : ''}" data-act="bdEvenRuns" data-v="1" ${locked ? 'disabled' : ''}>Even runs<small>split evenly, at most 1 apart</small></button></div></div>
-          <div><div class="ts2-lab">Most of the same block in a row</div>
+          <div><div class="ts2-lab">Maximum of same block in a row</div>
           <div class="cdstep"><button class="btn ghost" data-act="bdRowStep" data-d="-1" ${locked || String(draft.bdMaxRow) === '1' ? 'disabled' : ''} aria-label="Fewer in a row">−</button><b style="min-width:96px">${String(draft.bdMaxRow) === 'unl' ? 'Unlimited' : draft.bdMaxRow}</b><button class="btn ghost" data-act="bdRowStep" data-d="1" ${locked || String(draft.bdMaxRow) === 'unl' ? 'disabled' : ''} aria-label="More in a row">+</button></div></div>
           <div><div class="ts2-lab">Minimum of each block per athlete</div>
           <div class="cdstep"><button class="btn ghost" data-act="bdMinStep" data-d="-1" ${locked || String(draft.bdMinEach) === '0' ? 'disabled' : ''} aria-label="Lower minimum">−</button><b style="min-width:96px">${String(draft.bdMinEach) === '0' ? 'None' : draft.bdMinEach}</b><button class="btn ghost" data-act="bdMinStep" data-d="1" ${locked || String(draft.bdMinEach) === '4' ? 'disabled' : ''} aria-label="Higher minimum">+</button></div></div>
+          <div class="bdo-full"><div class="ts2-lab">Runs</div><div class="ts2-btnrow"><button class="ts2-opt ${draft.bdEvenRuns ? '' : 'on'}" data-act="bdEvenRuns" data-v="0" ${locked ? 'disabled' : ''}>Like any block<small>runs dealt at random</small></button><button class="ts2-opt ${draft.bdEvenRuns ? 'on' : ''}" data-act="bdEvenRuns" data-v="1" ${locked ? 'disabled' : ''}>Even runs<small>split evenly, at most 1 apart</small></button></div></div>
         </div>
         <p class="note">${BD_SHARED_SLED ? 'One sled is shared by push and pull: a Sled Pull that comes up while any Sled Push is still hidden is swapped for one of those pushes (from the athlete\'s own list first), so every push is done before the pulls. ' : ''}A card whose equipment is all in use is passed automatically, without using one of the athlete's passes.</p>
       </div>

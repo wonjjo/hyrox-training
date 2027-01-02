@@ -109,7 +109,7 @@ The team does the same blocks as in Scramble, but they are **dealt to the athlet
 - **Shuffle setup (Jan 1, 2027):** the same window as Scramble's (athletes with + Athlete, per-athlete presets, four divisions, countdown, Run / Treadmill / Bike, station block sizes and counts), then **The deal**. The deal uses the setup's blocks: a block's time follows its size (a 500 m run takes half a 1 km run's time, 50% SkiErg twice a 25% block's), so the shares stay even. On the board, a card shows its block size, and Done on a Run card asks Run, Treadmill or Bike when more than one is ticked.
 - **Passes per athlete** (− / +): None, 1–10 or **Unlimited** (default).
 - **Runs** (two buttons): **Like any block** (default) or **Even runs**.
-- **Most of the same block in a row** (− / +): 1–4 or Unlimited (default).
+- **Maximum of same block in a row** (− / +): 1–4 or Unlimited (default).
 - **Minimum of each block per athlete** (− / +): None or 1–4.
 - **Even runs** (toggle, default Off): the runs are split as evenly as possible, at most one apart (16 runs and 4 athletes: 4 each; with 3 athletes: 6, 5, 5), and never moved while the rest of the deal is balanced; the other blocks even out the work shares as usual.
 - **Minimum of each block per athlete** (dropdown): None (default) or At least 1, 2, 3 or 4. Every athlete is dealt at least that many of **each block type**. When a type has too few blocks for that (8 SkiErg blocks and 6 athletes can't give 2 each), its minimum is capped at an even share (1 each). The deal then balances the work shares as closely as it can without going below any minimum; with a high minimum the shares can be a few tenths of a percentage point apart instead of almost exactly equal (the Deal check shows them). Changing it deals again.
