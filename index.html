@@ -4041,7 +4041,7 @@ function tAddSheet(doubles = false, edit = null) {
   if (!edit && tb.athletes.length >= T_MAX) { toast(`The board holds ${T_MAX} athletes or teams. Clear a finished one first.`, true); return; }
   const lastPlans = load(T_LAST) || {};
   const known = [...names.slice(0, 8).filter((n, i) => n !== `Athlete ${i + 1}`), ...Object.values(lastPlans).flatMap(l => l.team || [l.name]),
-    ...(recs.status === 'ready' ? [...tStatsAll('timer').athletes.map(P => P.name), ...globalStats('scramble').athletes.map(P => P.name), ...tStatsAll('doubles').athletes.flatMap(P => P.team || [])] : [])]
+    ...(recs.status === 'ready' ? [...tStatsAll('timer').athletes.map(P => P.name), ...globalStats('scramble').athletes.map(P => P.name), ...globalStats('blind').athletes.map(P => P.name), ...tStatsAll('doubles').athletes.flatMap(P => P.team || [])] : [])]
     .filter((n, i, l) => l.findIndex(x => nameKey(x) === nameKey(n)) === i);
   const used = new Set(tb.athletes.map(a => a.color));
   const st = { errs: {}, cd: cdOf(load(KEY_SIMCD)), name: '', name2: '', plan: tFreshPlan('full'), division: doubles ? 'doubles-mens-open' : 'mens-open', color: MEMBER_COLORS.find(c => !used.has(c)) || MEMBER_COLORS[0], customOrder: false };
