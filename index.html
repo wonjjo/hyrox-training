@@ -105,6 +105,7 @@
   .cdbtn small { font-size: 12px; font-weight: 600; color: var(--text-muted); margin-top: 4px; }
   .start.cdbtn { padding: 8px 64px; } .start.cdbtn b { font-size: 40px; }
   .tstartbtn.cdbtn b { font-size: 1.3em; }
+  .dealsep { border: 0; border-top: 1px solid var(--surface-3); margin: 26px 0 18px; }
   .bdopts { display: grid; grid-template-columns: 1fr; gap: 14px; margin-top: 14px; } .bdopts .bdo-full { grid-column: 1 / -1; } /* Maximum in a row, Minimum each, then Runs */
   @media (max-width: 640px) { .bdopts { grid-template-columns: 1fr; } }
   .tgl { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 58px; padding: 8px 14px; border-radius: 12px; background: var(--surface-2); color: var(--text-primary); text-align: left; box-shadow: inset 0 0 0 1px var(--border); }
@@ -1983,6 +1984,7 @@ function renderBdSetup(d, locked) {
   };
   const off = v => Math.abs(v - share) >= 0.5;
   return `<div class="bdsetup">
+    <hr class="dealsep">
     <h2>The deal</h2>
     <div class="bdcol">
       <div>
