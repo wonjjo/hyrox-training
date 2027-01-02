@@ -3780,7 +3780,7 @@ function rpHTML(key) {
     <button class="btn rpok" data-rpk="${key}" data-rpok="1">${q.okLabel}</button><button class="btn ghost trcancel" data-rpk="${key}" data-rpx="1">Cancel</button></div>`;
   return `<div class="rpbox"><div class="rph">Run ${q.n} done: which was it?</div><div class="rpsub">${esc(q.name)} · ${fmt(q.split)} · timed at the tap</div>
     <div class="trpick rpgrid">${q.ms.map(m => `<button class="ts2-opt ${m.k === q.last ? 'on' : ''}" data-rpk="${key}" data-rm="${m.k}"><span class="ic">${T_RM_ICON[m.k]}</span>${m.label}<small>${tRmAmt(m.amt)}</small></button>`).join('')}</div>
-    <button class="btn ghost trcancel" data-rpk="${key}" data-rpx="1">Cancel · not logged</button></div>`;
+    <button class="btn ghost trcancel" data-rpk="${key}" data-rpx="1">Cancel</button></div>`;
 }
 function rpMount() {
   Object.keys(RP).forEach(key => {
@@ -3806,7 +3806,7 @@ function tRunPick(a, n, split, ms, done, key) {
   const last = ms.some(m => m.k === a.lastRm) ? a.lastRm : ms[0].k;
   modal(`<h2>Run ${n} done: which was it?</h2><p class="sub2" style="margin:-4px 0 14px">${esc(a.name)} · ${fmt(split)} · timed at the tap</p>
     <div class="trpick" style="grid-template-columns:repeat(${ms.length}, 1fr)">${ms.map(m => `<button class="ts2-opt ${m.k === last ? 'on' : ''}" data-rm="${m.k}"><span class="ic">${T_RM_ICON[m.k]}</span>${m.label}<small>${tRmAmt(m.amt)}</small></button>`).join('')}</div>
-    <button class="btn ghost trcancel" data-x="c">Cancel · not logged</button>`, (el, close) => {
+    <button class="btn ghost trcancel" data-x="c">Cancel</button>`, (el, close) => {
     el.querySelectorAll('[data-rm]').forEach(bt => bt.onclick = () => { close(); done(ms.find(m => m.k === bt.dataset.rm)); });
     el.querySelector('[data-x=c]').onclick = close;
   });
