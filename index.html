@@ -1794,21 +1794,26 @@ const BD_EQUIP_ITEMS = [
 const BD_EQ_MAX = 10;
 const bdEqStep = (v, d) => (v === 0 ? (d < 0 ? BD_EQ_MAX : 0) : v + d > BD_EQ_MAX ? 0 : Math.max(1, v + d));
 /** The equipment counts: the division's limits with the setup's changes on top (0 = no limit). */
-const bdEqMap = (div, over) => bdEqFix({ sledPush: 0, sledPull: 0, ...BD_EQUIP_BY_DIV[divKey(div)], ...(over || {}) });
-/** Sleds set up for push only / pull only (the rest go either way). Only with 2+ sleds; at least one sled must be able to do each. */
+const bdEqMap = (div, over) => bdEqFix({ sledPush: null, ...BD_EQUIP_BY_DIV[divKey(div)], ...(over || {}) });
+/** With 2+ sleds each sled is a Push sled or a Pull sled (at least one of each; by default half each, the extra one pushing).
+ *  With one sled (or no limit) there's no split. */
+const bdSledPushDef = n => Math.ceil(n / 2);
 function bdEqFix(L) {
   if (!(L.sled > 1)) { L.sledPush = 0; L.sledPull = 0; return L; }
-  L.sledPush = Math.max(0, Math.min(L.sledPush || 0, L.sled - 1)); L.sledPull = Math.max(0, Math.min(L.sledPull || 0, L.sled - 1, L.sled - L.sledPush));
+  L.sledPush = Math.max(1, Math.min(L.sledPush == null ? bdSledPushDef(L.sled) : L.sledPush, L.sled - 1)); L.sledPull = L.sled - L.sledPush;
   return L;
 }
-/** Who gets equipment q, in queue order (earliest draw first): the first q.n; with split sleds a push takes a push-only sled, else an
- *  either-way one, and a pull a pull-only sled, else an either-way one. users: athletes on cards that use q, in queue order. */
+/** Who gets equipment q, in queue order (earliest draw first): the first q.n; with Push and Pull sleds, the first q.po on a push and
+ *  the first q.lo on a pull. users: athletes on cards that use q, in queue order. */
 function bdEqAlloc(q, users, cardOf) {
-  if (!q.po && !q.lo) return { hold: users.slice(0, q.n), wait: users.slice(q.n) };
-  const free = { push: q.po, pull: q.lo, any: q.n - q.po - q.lo }, hold = [], wait = [];
-  users.forEach(m => { const k = cardOf(m); if (free[k] > 0) { free[k]--; hold.push(m); } else if (free.any > 0) { free.any--; hold.push(m); } else wait.push(m); });
+  if (!q.po) return { hold: users.slice(0, q.n), wait: users.slice(q.n) };
+  const free = { push: q.po, pull: q.lo }, hold = [], wait = [];
+  users.forEach(m => { const k = cardOf(m); if (free[k] > 0) { free[k]--; hold.push(m); } else wait.push(m); });
   return { hold, wait };
 }
+/** The equipment as one station sees it: with Push and Pull sleds, only that kind of sled and the athletes on that block. */
+const bdEqFor = (q, s, k) => (!q.po ? { label: q.label, n: q.n, hold: s.hold, wait: s.wait }
+  : { label: k === 'push' ? 'Push sled' : 'Pull sled', n: k === 'push' ? q.po : q.lo, hold: s.hold.filter(m => ev.bd.decks[m][0] === k), wait: s.wait.filter(m => ev.bd.decks[m][0] === k) });
 /** The event's equipment counts (the event's division and changes, or the setup's before Start). */
 const bdEqNow = () => bdEqMap(DIVISION, EQ_OVER);
 /** One sled shared by push and pull only when there is exactly one sled. */
@@ -1818,12 +1823,10 @@ function bdEquipSetupHTML(div, locked) {
   const dv = divKey(div), def = BD_EQUIP_BY_DIV[dv], L = locked ? bdEqNow() : bdEqMap(div, draft && draft.bdEquip);
   const what = { sled: ['Sled Push & Pull', L.sled === 1 ? 'sled, shared' : 'sleds'], ski: ['SkiErg', 'machines'], row: ['RowErg', 'machines'], wall: ['Wall Balls', 'targets'], farmer: ['Farmers Carry', 'sets of handles'], lunge: ['Sandbag Lunges', 'sandbags'] };
   const free = BLOCKS.filter(b => !BD_EQUIP_ITEMS.some(q => q.keys.includes(b.key) && L[q.id])).map(b => b.name);
-  const changed = BD_EQUIP_ITEMS.some(q => L[q.id] !== def[q.id]) || L.sledPush || L.sledPull;
-  const sub = (k, lab, max) => `<div class="eqsub"><span>${lab}</span><span class="eqs"><button data-act="bdEq" data-k="${k}" data-d="-1" ${locked || !L[k] ? 'disabled' : ''} aria-label="Fewer">−</button><b class="${L[k] ? 'adjt' : ''}">${L[k]}</b><button data-act="bdEq" data-k="${k}" data-d="1" ${locked || L[k] >= max ? 'disabled' : ''} aria-label="More">+</button></span></div>`;
-  const anyWay = L.sled - L.sledPush - L.sledPull;
+  const changed = BD_EQUIP_ITEMS.some(q => L[q.id] !== def[q.id]) || (L.sled > 1 && L.sledPush !== bdSledPushDef(L.sled));
+  const sub = (k, lab) => `<div class="eqsub"><span>${lab}</span><span class="eqs"><button data-act="bdEq" data-k="${k}" data-d="-1" ${locked || L[k] <= 1 ? 'disabled' : ''} aria-label="Fewer">−</button><b>${L[k]}</b><button data-act="bdEq" data-k="${k}" data-d="1" ${locked || L[k] >= L.sled - 1 ? 'disabled' : ''} aria-label="More">+</button></span></div>`;
   const split = L.sled > 1 ? `<div class="eqsplit"><div class="lab" style="margin:0">How the ${L.sled} sleds are set up</div>
-      ${sub('sledPush', 'Push only', Math.min(L.sled - 1, L.sled - L.sledPull))}${sub('sledPull', 'Pull only', Math.min(L.sled - 1, L.sled - L.sledPush))}
-      <div class="eqsub"><span>Either way</span><b>${anyWay}</b></div></div>` : '';
+      ${sub('sledPush', 'Push sleds')}${sub('sledPull', 'Pull sleds')}</div>` : '';
   const one = bdOneSled(L);
   return `<div class="lab" style="margin-top:18px">Equipment · ${dv}${changed ? ' · <b class="adjt">adjusted</b>' : ''}</div>
     <div class="chips eqchips" style="margin-top:8px">${BD_EQUIP_ITEMS.map(q => { const v = L[q.id], adj = v !== def[q.id];
@@ -1833,9 +1836,9 @@ function bdEquipSetupHTML(div, locked) {
     <details class="bdwdet" id="bdeqdet" ${draft && draft.bdEqOpen ? 'open' : ''}>
       <summary><span class="lab" style="margin:0">Equipment notes</span><span class="sub2">no-limit stations, ${one ? 'shared sled' : 'sleds'}, automatic pass</span></summary>
       <div class="bdwbody"><p class="note">${free.length ? `${free.length > 1 ? `${free.slice(0, -1).join(', ')} and ${free[free.length - 1]}` : free[0]}: no limit. ` : ''}Starts from the division's equipment (Pro has fewer farmers handles and sandbags); − / + change it for this event, and one step past ${BD_EQ_MAX} a station has no limit.</p>
-    <p class="note">${one ? 'One sled is shared by push and pull: a Sled Pull that comes up while any Sled Push is still hidden is swapped for one of those pushes (from the athlete\'s own list first), so every push is done before the pulls. ' : 'With more than one sled, push and pull can be done in any order: a Sled Pull is never swapped for a push. Sleds set up for push only or pull only are used for that block only, and either-way sleds for both; a push takes a push-only sled first, a pull a pull-only one, then an either-way sled. '}A card whose equipment is all in use is passed automatically, without using one of the athlete's passes.</p></div></details>`;
+    <p class="note">${one ? 'One sled is shared by push and pull: a Sled Pull that comes up while any Sled Push is still hidden is swapped for one of those pushes (from the athlete\'s own list first), so every push is done before the pulls. ' : 'With more than one sled, each sled is set up as a Push sled or a Pull sled (at least one of each): Sled Push uses the Push sleds and Sled Pull the Pull sleds, in any order, and a Sled Pull is never swapped for a push. '}A card whose equipment is all in use is passed automatically, without using one of the athlete's passes.</p></div></details>`;
 }
-const bdEquip = () => { const L = bdEqNow(); return BD_EQUIP_ITEMS.filter(q => L[q.id]).map(q => ({ ...q, n: L[q.id], ...(q.id === 'sled' ? { po: L.sledPush, lo: L.sledPull } : {}) })); };
+const bdEquip = () => { const L = bdEqNow(); return BD_EQUIP_ITEMS.filter(q => L[q.id]).map(q => ({ ...q, n: L[q.id], ...(q.id === 'sled' && L.sled > 1 ? { po: L.sledPush, lo: L.sledPull } : {}) })); };
 const bdEquipOf = k => bdEquip().find(q => q.keys.includes(k)) || null;
 const isBlind = () => !!(ev.start ? ev.cfg && ev.cfg.mode === 'blind' : settings.mode === 'blind');
 const bdShuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -2305,11 +2308,11 @@ function renderBlind() {
     let note = '';
     if (started && !ev.end) {
       if (q) {
-        const s = EQ[q.id], waitHere = s.wait.filter(m => bd.decks[m][0] === b.key);
-        if (q.n === 1) {
-          if (s.hold.length) note = `<span class="${waitHere.length ? 'busy' : 'free'}">${q.label.toLowerCase()} in use · ${esc(names[s.hold[0]])}</span>`;
+        const s = bdEqFor(q, EQ[q.id], b.key), waitHere = s.wait.filter(m => bd.decks[m][0] === b.key);
+        if (s.n === 1) {
+          if (s.hold.length) note = `<span class="${waitHere.length ? 'busy' : 'free'}">${s.label.toLowerCase()} in use · ${esc(names[s.hold[0]])}</span>`;
           if (waitHere.length) note += `<span class="busy">waiting · ${waitHere.map(m => esc(names[m])).join(', ')}</span>`;
-        } else note = `<span class="${s.hold.length >= q.n ? 'busy' : 'free'}">${s.hold.length} of ${q.n} in use${s.wait.length ? ` · ${s.wait.length} waiting` : ''}</span>`;
+        } else note = `<span class="${s.hold.length >= s.n ? 'busy' : 'free'}">${s.hold.length} of ${s.n} in use${s.wait.length ? ` · ${s.wait.length} waiting` : ''}</span>`;
       } else {
         const on = ATH().filter(m => bd.decks[m][0] === b.key).length;
         if (on) note = `<span class="free">${on} on it now</span>`;
@@ -2341,9 +2344,9 @@ function renderBlind() {
     const k = dk[0], q = bdEquipOf(k);
     let badge = 'no equipment', busy = false;
     if (q) {
-      const s = EQ[q.id];
-      if (s.hold.includes(m)) badge = q.n === 1 ? `${q.label} · ${esc(names[m])}` : `${q.label} ${q.n - s.hold.length} of ${q.n} free`;
-      else { busy = true; badge = q.n === 1 ? `${q.label} in use · ${esc(names[s.hold[0]])}` : q.po || q.lo ? `No ${k === 'push' ? 'push' : 'pull'} sled free` : `${q.label} 0 of ${q.n} free`; }
+      const s = bdEqFor(q, EQ[q.id], k);
+      if (s.hold.includes(m)) badge = s.n === 1 ? `${s.label} · ${esc(names[m])}` : `${s.label} ${s.n - s.hold.length} of ${s.n} free`;
+      else { busy = true; badge = s.n === 1 ? `${s.label} in use · ${esc(names[s.hold[0]])}` : `${s.label} 0 of ${s.n} free`; }
     }
     const allWait = busy && dk.length > 1 && dk.every(c => bdBlocked(ev.bd, m, c)); // every card left needs equipment that's in use
     const canPass = dk.length > 1 && pl > 0;
@@ -5090,9 +5093,10 @@ $app.addEventListener('click', e => {
     case 'bdPassStep': { captureDraftNames(); const L = BD_PASS_STEPS, i = L.indexOf(String(draft.bdPasses)); draft.bdPasses = L[Math.max(0, Math.min(L.length - 1, (i < 0 ? L.length - 1 : i) + +b.dataset.d))]; renderSetup(); break; }
     case 'bdRowStep': { captureDraftNames(); const L = BD_ROW_OPTS.map(x => x[0]), i = L.indexOf(String(draft.bdMaxRow)); draft.bdMaxRow = L[Math.max(0, Math.min(L.length - 1, (i < 0 ? L.length - 1 : i) + +b.dataset.d))]; renderSetup(); break; }
     case 'bdEq': { if (!draft || ev.start) break; captureDraftNames(); const k = b.dataset.k, div = draft.division, over = { ...(draft.bdEquip || {}) };
-      const cur = bdEqMap(div, over)[k], v = k === 'sledPush' || k === 'sledPull' ? Math.max(0, cur + +b.dataset.d) : bdEqStep(cur, +b.dataset.d);
-      if (v === (BD_EQUIP_BY_DIV[divKey(div)][k] || 0)) delete over[k]; else over[k] = v;
-      const fx = bdEqMap(div, over); ['sledPush', 'sledPull'].forEach(x => { if (x in over) { if (fx[x]) over[x] = fx[x]; else delete over[x]; } }); // keep the split valid when sleds go down
+      const cur = bdEqMap(div, over);
+      if (k === 'sledPush' || k === 'sledPull') { const p = Math.max(1, Math.min(cur.sled - 1, cur.sledPush + (k === 'sledPush' ? 1 : -1) * +b.dataset.d)); if (p === bdSledPushDef(cur.sled)) delete over.sledPush; else over.sledPush = p; }
+      else { const v = bdEqStep(cur[k], +b.dataset.d); if (v === BD_EQUIP_BY_DIV[divKey(div)][k]) delete over[k]; else over[k] = v;
+        if ('sledPush' in over) { const f = bdEqMap(div, over); if (!(f.sled > 1) || f.sledPush === bdSledPushDef(f.sled)) delete over.sledPush; else over.sledPush = f.sledPush; } } // keep the split valid when sleds change
       draft.bdEquip = Object.keys(over).length ? over : null; renderSetup(); break; }
     case 'bdEqReset': { if (!draft || ev.start) break; captureDraftNames(); draft.bdEquip = null; renderSetup(); break; }
     case 'bdMinStep': { captureDraftNames(); draft.bdMinEach = String(Math.max(0, Math.min(4, (+draft.bdMinEach || 0) + +b.dataset.d))); renderSetup(); break; }
