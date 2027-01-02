@@ -1777,14 +1777,16 @@ const BD_EQUIP_ITEMS = [
 /** The equipment for this event's division (events from before divisions were saved count as Open). */
 /** Setup: the equipment limits for a division, as chips (read-only; they come from BD_EQUIP_BY_DIV). */
 function bdEquipSetupHTML(div) {
-  const dv = div === 'Pro' ? 'Pro' : 'Open', L = BD_EQUIP_BY_DIV[dv];
+  const dv = divKey(div), L = BD_EQUIP_BY_DIV[dv]; // Men's / Women's Pro → Pro limits
   const what = { sled: ['Sled Push & Pull', 'sled, shared'], ski: ['SkiErg', 'machines'], row: ['RowErg', 'machines'], wall: ['Wall Balls', 'targets'], farmer: ['Farmers Carry', 'sets of handles'], lunge: ['Sandbag Lunges', 'sandbags'] };
   const free = BLOCKS.filter(b => !BD_EQUIP_ITEMS.some(q => q.keys.includes(b.key) && L[q.id])).map(b => b.name);
-  return `<div class="lab" style="margin-top:18px">Equipment · ${dv}</div>
-    <div class="chips" style="margin-top:8px">${BD_EQUIP_ITEMS.filter(q => L[q.id]).map(q => `<div class="chip"><span>${(what[q.id] || [q.label])[0]}<small>${(what[q.id] || [, ''])[1]}</small></span><b>${L[q.id]}</b></div>`).join('')}</div>
-    <p class="note">${free.length ? `${free.join(' and ')}: no limit. ` : ''}Follows the division above (Pro has fewer farmers handles and sandbags).</p>`;
+  return `<details class="bdwdet" id="bdeqdet" ${draft && draft.bdEqOpen ? 'open' : ''}>
+    <summary><span class="lab" style="margin:0">Equipment · ${dv}</span><span class="sub2">${BD_EQUIP_ITEMS.filter(q => L[q.id]).map(q => `${({ sled: 'Sled', ski: 'SkiErg', row: 'RowErg', wall: 'WB targets', farmer: 'Farmers', lunge: 'Sandbags' })[q.id] || q.label} ${L[q.id]}`).join(' · ')}</span></summary>
+    <div class="bdwbody"><div class="chips" style="margin-top:0">${BD_EQUIP_ITEMS.filter(q => L[q.id]).map(q => `<div class="chip"><span>${(what[q.id] || [q.label])[0]}<small>${(what[q.id] || [, ''])[1]}</small></span><b>${L[q.id]}</b></div>`).join('')}</div>
+    <p class="note">${free.length ? `${free.join(' and ')}: no limit. ` : ''}Follows the division above (Pro has fewer farmers handles and sandbags).</p>
+    <p class="note">${BD_SHARED_SLED ? 'One sled is shared by push and pull: a Sled Pull that comes up while any Sled Push is still hidden is swapped for one of those pushes (from the athlete\'s own list first), so every push is done before the pulls. ' : ''}A card whose equipment is all in use is passed automatically, without using one of the athlete's passes.</p></div></details>`;
 }
-const bdEquip = () => { const L = BD_EQUIP_BY_DIV[DIVISION === 'Pro' ? 'Pro' : 'Open']; return BD_EQUIP_ITEMS.filter(q => L[q.id]).map(q => ({ ...q, n: L[q.id] })); };
+const bdEquip = () => { const L = BD_EQUIP_BY_DIV[divKey(DIVISION)]; return BD_EQUIP_ITEMS.filter(q => L[q.id]).map(q => ({ ...q, n: L[q.id] })); };
 const bdEquipOf = k => bdEquip().find(q => q.keys.includes(k)) || null;
 const isBlind = () => !!(ev.start ? ev.cfg && ev.cfg.mode === 'blind' : settings.mode === 'blind');
 const bdShuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -1998,7 +2000,6 @@ function renderBdSetup(d, locked) {
           <div class="cdstep"><button class="btn ghost" data-act="bdMinStep" data-d="-1" ${locked || String(draft.bdMinEach) === '0' ? 'disabled' : ''} aria-label="Lower minimum">−</button><b style="min-width:96px">${String(draft.bdMinEach) === '0' ? 'None' : draft.bdMinEach}</b><button class="btn ghost" data-act="bdMinStep" data-d="1" ${locked || String(draft.bdMinEach) === '4' ? 'disabled' : ''} aria-label="Higher minimum">+</button></div></div>
           <div class="bdo-full"><div class="ts2-lab">Runs</div><div class="ts2-btnrow"><button class="ts2-opt ${draft.bdEvenRuns ? '' : 'on'}" data-act="bdEvenRuns" data-v="0" ${locked ? 'disabled' : ''}>Like any block<small>runs dealt at random</small></button><button class="ts2-opt ${draft.bdEvenRuns ? 'on' : ''}" data-act="bdEvenRuns" data-v="1" ${locked ? 'disabled' : ''}>Even runs<small>split evenly, at most 1 apart</small></button></div></div>
         </div>
-        <p class="note">${BD_SHARED_SLED ? 'One sled is shared by push and pull: a Sled Pull that comes up while any Sled Push is still hidden is swapped for one of those pushes (from the athlete\'s own list first), so every push is done before the pulls. ' : ''}A card whose equipment is all in use is passed automatically, without using one of the athlete's passes.</p>
       </div>
       <div>
         <div class="lab">Deal check · share of the work per athlete (aim ${fmtNum(share, 1)}%)</div>
@@ -5047,7 +5048,7 @@ $app.addEventListener('click', e => {
 });
 
 // Remember whether the Blind Draw points section is open, since setup redraws on every − / + tap
-$app.addEventListener('toggle', e => { if (e.target.id === 'bdwdet' && draft) draft.bdOpen = e.target.open; }, true);
+$app.addEventListener('toggle', e => { if (e.target.id === 'bdwdet' && draft) draft.bdOpen = e.target.open; if (e.target.id === 'bdeqdet' && draft) draft.bdEqOpen = e.target.open; }, true);
 $app.addEventListener('change', e => {
   if (e.target.matches('input[data-files]')) { openLocalFiles([...e.target.files]); return; }
   const ss = e.target.closest('select[data-scra], select[data-scrrm]');
